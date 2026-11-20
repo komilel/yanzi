@@ -1,5 +1,9 @@
 {
   nixpkgs.config.allowUnfree = true;
+  # Zotero 10 bundles this EOL runtime; remove once Zotero uses a supported ESR.
+  nixpkgs.config.permittedInsecurePackages = [
+    "firefox-esr-140-bin-unwrapped-140.17.0esr"
+  ];
 
   nix = {
     settings = {

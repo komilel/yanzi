@@ -11,6 +11,13 @@
       // Mouse scrolling must not implicitly enable keyboard management bindings.
       scroll_mode_sync false
 
+      // Zellij inherits kitty's TERM/KITTY_WINDOW_ID but drops Kitty graphics
+      // and placeholder diacritics; make pi use text fallbacks instead.
+      env {
+          PI_IMAGE_PROTOCOL "none"
+          PI_BETTER_RENDER_IMAGES "off"
+      }
+
       // No global Ctrl/Alt shortcuts: applications only lose the Ctrl-a prefix.
       keybinds clear-defaults=true {
           locked {

@@ -44,6 +44,8 @@
       url = "git+https://fjo.osds.digital/forgejo-admin/shluz-bin.git?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    kilex.url = "git+file:///home/komi/Projs/kilex";
   };
 
   outputs = {
@@ -87,6 +89,8 @@
         sops-nix.nixosModules.sops
 
         ./hosts/niko
+
+        inputs.kilex.nixosModules.default
 
         home-manager.nixosModules.home-manager
         {

@@ -19,6 +19,10 @@
       "vm.swappiness" = 100;
     };
 
+    # Keep normal button/logind handling; this extra driver can send a direct
+    # power-off signal on lid-open resume (NixOS/nixpkgs#577729).
+    blacklistedKernelModules = ["tiny_power_button"];
+
     extraModprobeConfig = ''
       options rtw89_core disable_ps_mode=Y
     '';

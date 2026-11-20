@@ -27,6 +27,9 @@
       v = "vim";
 
       ts = "tmux-sessionizer";
+
+      pins = "pi --no-session";
+      piq = "pi --no-session -p";
     };
 
     enableCompletion = true;

@@ -57,6 +57,7 @@ in {
       gnome-sound-recorder
       anki-bin
       chatgpt
+      zotero
 
       # Desktop utilities
       wl-clipboard

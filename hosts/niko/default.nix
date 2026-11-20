@@ -79,6 +79,7 @@ in {
 
       # Flakes
       inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default
+      inputs.kilex.packages.${system}.default
 
       # SDDM theme and its intentionally retained development artifact
       sddmTheme
@@ -100,6 +101,8 @@ in {
     # Proxy envvars
     HTTP_PROXY = "http://127.0.0.1:10809";
     HTTPS_PROXY = "http://127.0.0.1:10809";
+    NO_PROXY = "127.0.0.1,localhost,osds.digital";
+    no_proxy = "127.0.0.1,localhost,osds.digital";
   };
 
   environment.pathsToLink = [
