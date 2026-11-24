@@ -21,6 +21,11 @@
       url = "github:noctalia-dev/noctalia/cachix";
     };
 
+    sysc-walls = {
+      url = "github:Nomadcxx/sysc-walls/v1.4.1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     silentSDDM = {
       url = "github:uiriansan/SilentSDDM";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -45,7 +50,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    kilex.url = "git+file:///home/komi/Projs/kilex";
+    kilex.url = "git+file:///home/komi/Projs/kilex?ref=main";
   };
 
   outputs = {
