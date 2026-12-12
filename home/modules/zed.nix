@@ -71,7 +71,22 @@
 
   programs.zathura = {
     enable = true;
-    # Follow the source after builds without raising the existing PDF window.
-    options.dbus-raise-window = false;
+    options = {
+      # Follow the source after builds without raising the existing PDF window.
+      dbus-raise-window = false;
+      selection-clipboard = "clipboard";
+
+      recolor = true;
+      recolor-keephue = true;
+      recolor-darkcolor = "#d6d6d6";
+      recolor-lightcolor = "#1e1e1e";
+
+      default-bg = "#1e1e1e";
+      default-fg = "#eeeeee";
+      statusbar-bg = "#282828";
+      statusbar-fg = "#a8a8a8";
+      inputbar-bg = "#282828";
+      inputbar-fg = "#ffffff";
+    };
   };
 }

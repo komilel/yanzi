@@ -12,8 +12,9 @@
                 plugin location="status-bar"
             }
         }
-        tab name="Main" focus=true { pane; }
-        tab name="Shell" { pane; }
+        tab name="shell" focus=true { pane; }
+        tab name="pi" { pane command="pi"; }
+        tab name="lzg" { pane command="lazygit"; }
     }
   '';
 in
@@ -27,7 +28,8 @@ in
         printf '%s\n' \
           'Usage: zs [directory]' \
           'Pick a project with fzf, or supply its directory.' \
-          'Create/resume its Zellij session, or switch to it from inside Zellij.'
+          'Create/resume its Zellij session, or switch to it from inside Zellij.' \
+          'When restoring an exited session, restart all saved commands immediately.'
       }
 
       if [[ "''${1:-}" == "-h" || "''${1:-}" == "--help" ]]; then
@@ -89,19 +91,42 @@ in
       path_hash=$(printf '%s' "$selected" | sha256sum)
       session_name="''${project_name:0:32}-''${path_hash:0:12}"
 
+      # Start in the project without pinning future panes to a default_cwd;
+      # splits should still inherit the focused pane's current directory.
+      cd -- "$selected"
+
       if [[ -n "''${ZELLIJ:-}" ]]; then
         # Reattaching to the current session is unsupported by Zellij.
         if [[ "''${ZELLIJ_SESSION_NAME:-}" == "$session_name" ]]; then
           exit 0
         fi
+
+        # switch-session cannot force-run commands. Resurrect an exited target
+        # in the background first; leave live and new targets to switch-session.
+        sessions=$(zellij list-sessions --no-formatting)
+        while IFS= read -r entry; do
+          if [[ "$entry" == "$session_name ["*"] (EXITED - attach to resurrect)" ]]; then
+            zellij attach --create-background --force-run-commands "$session_name"
+
+            # Detached attach returns before the saved tabs are ready. Don't
+            # fall back to a normal switch, which could restore them suspended.
+            for (( attempt = 0; attempt < 10; attempt++ )); do
+              if tabs=$(timeout 1s zellij --session "$session_name" action list-tabs --json 2>/dev/null) &&
+                [[ "$tabs" == *'"position":'* ]]; then
+                exec zellij action switch-session "$session_name"
+              fi
+              sleep 0.1
+            done
+            printf 'zs: restored session %s did not become ready\n' "$session_name" >&2
+            exit 1
+          fi
+        done <<< "$sessions"
+
         exec zellij action switch-session "$session_name" \
           --cwd "$selected" --layout "${projectLayout}"
       fi
 
-      # Start in the project without pinning future panes to a default_cwd;
-      # splits should still inherit the focused pane's current directory.
-      cd -- "$selected"
-      exec zellij attach --create "$session_name" \
+      exec zellij attach --create --force-run-commands "$session_name" \
         options --default-layout "${projectLayout}"
     '';
   }

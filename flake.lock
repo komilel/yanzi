@@ -352,7 +352,6 @@
         "shluz": "shluz",
         "silentSDDM": "silentSDDM",
         "sops-nix": "sops-nix",
-        "sysc-walls": "sysc-walls",
         "zen-browser": "zen-browser"
       }
     },
@@ -414,27 +413,6 @@
       "original": {
         "owner": "Mic92",
         "repo": "sops-nix",
-        "type": "github"
-      }
-    },
-    "sysc-walls": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1793098948,
-        "narHash": "sha256-KxbPFFnstabFlH9Xdn9/7ZTBvya2kvk5oXxGvmuMK58=",
-        "owner": "Nomadcxx",
-        "repo": "sysc-walls",
-        "rev": "021670173acb91ff65b534d36c5496a61f99dff5",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Nomadcxx",
-        "ref": "v1.4.1",
-        "repo": "sysc-walls",
         "type": "github"
       }
     },

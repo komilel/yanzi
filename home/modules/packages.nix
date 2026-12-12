@@ -57,6 +57,7 @@ in {
       gnome-sound-recorder
       anki-bin
       chatgpt
+      antigravity-hub # Google Antigravity App, binary: antigravity
       zotero
 
       # Desktop utilities

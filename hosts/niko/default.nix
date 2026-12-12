@@ -19,20 +19,9 @@ in {
     ../../modules/fingerprint
     ../../nvim/configuration.nix
     ../../profiles/school.nix
-    inputs.sysc-walls.nixosModules.default
   ];
 
   networking.hostName = "Niko";
-
-  services.sysc-walls.enable = true;
-
-  systemd.user.services.sysc-walls = {
-    # The upstream unit is wanted by graphical-session.target; ordering
-    # after that target creates a cycle. Wait for Niri instead.
-    after = lib.mkForce ["niri.service"];
-    partOf = ["graphical-session.target"];
-    path = [config.programs.niri.package];
-  };
 
   services.fingerprint-ocv = {
     enable = true;
