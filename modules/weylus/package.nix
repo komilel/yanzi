@@ -23,13 +23,15 @@ weylus.overrideAttrs (final: previous: {
     hash = "sha256-aokIFGGxxihKZNO7uzTu+dCShdPb5avBKR1koguEH+o=";
   };
 
-  patches = (previous.patches or []) ++ [
-    ./patches/client-v2.patch
-    ./patches/runtime-stability.patch
-    ./patches/cursor-session.patch
-    ./patches/capture-pacing.patch
-    ./patches/smooth-playback.patch
-  ];
+  patches =
+    (previous.patches or [])
+    ++ [
+      ./patches/client-v2.patch
+      ./patches/runtime-stability.patch
+      ./patches/cursor-session.patch
+      ./patches/capture-pacing.patch
+      ./patches/smooth-playback.patch
+    ];
 
   # Rust regressions inspect real MP4 packets and H.264 VUI, not FPS guesses.
   nativeCheckInputs = (previous.nativeCheckInputs or []) ++ [ffmpeg];
