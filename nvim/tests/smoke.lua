@@ -1,10 +1,12 @@
 -- Run with tests/smoke.sh against the built configuration, not `nvim --clean`.
--- No language servers or AI requests are started; files and state live in a temp dir.
+-- Only targeted LSP tests start servers; all files and state are isolated.
 local function run()
   assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
-  vim.lsp.start = function()
+  local start_lsp = vim.lsp.start
+  local function skip_lsp()
     return nil
   end
+  vim.lsp.start = skip_lsp
   local root = assert(vim.env.NVIM_AUDIT_TMP)
   vim.cmd.cd(root)
   local passed = 0
@@ -19,6 +21,9 @@ local function run()
   local function load_plugin(name)
     require("lz.n").trigger_load(name)
     assert(vim.v.errmsg == "", vim.v.errmsg)
+  end
+  local function keys(sequence)
+    vim.api.nvim_feedkeys(vim.keycode(sequence), "mx", false)
   end
 
   test("format and toggle mappings are distinct, global, and survive LSP attach", function()
@@ -88,8 +93,13 @@ local function run()
   end)
 
   test("language parsers and JSX/TSX tooling are available", function()
+    for _, tool in ipairs({ "go", "cargo", "rustc", "rustfmt", "zig" }) do
+      assert(vim.fn.executable(tool) == 1, "missing tool: " .. tool)
+    end
     for _, lang in ipairs({
-      "c_sharp",
+      "c",
+      "cpp",
+      "zig",
       "nix",
       "lua",
       "markdown",
@@ -108,18 +118,289 @@ local function run()
     for _, ft in ipairs({ "javascript", "typescript", "javascriptreact", "typescriptreact" }) do
       assert(vim.tbl_contains(filetypes, ft), "missing LSP filetype: " .. ft)
       assert(vim.deep_equal(conform.formatters_by_ft[ft], { "prettier" }))
-      assert(vim.deep_equal(linters[ft], { "eslint_d" }))
+      assert(vim.deep_equal(linters[ft], { "eslint" }))
     end
   end)
 
-  test("C# indentation is stable on re-entry and Roslyn options are effective", function()
-    vim.cmd.edit(root .. "/Indent.cs")
-    assert(vim.bo.filetype == "cs")
-    assert(vim.bo.indentexpr == "" and vim.bo.smartindent)
-    assert(require("roslyn.config").get().filewatching == "off")
-    vim.bo.smartindent = false
-    vim.api.nvim_exec_autocmds("BufEnter", { buffer = 0 })
-    assert(not vim.bo.smartindent, "BufEnter reset a buffer-local preference")
+  test("ESLint uses the nearest config for the saved buffer, not the editor cwd", function()
+    local lint = require("lint")
+    local workspace = root .. "/web"
+    local app = workspace .. "/apps/site"
+    vim.fn.mkdir(app .. "/src", "p")
+    vim.fn.writefile({}, workspace .. "/eslint.config.js")
+    vim.fn.writefile({}, app .. "/eslint.config.cjs")
+    local cwd = vim.fn.getcwd()
+    vim.cmd.cd(workspace)
+    local current = vim.api.nvim_get_current_buf()
+    local original, calls = lint.lint, {}
+    lint.lint = function(linter, opts)
+      calls[#calls + 1] = { linter = linter, cwd = opts and opts.cwd, buf = vim.api.nvim_get_current_buf() }
+    end
+    local function run(path, ft)
+      local buf = path and vim.fn.bufadd(path) or vim.api.nvim_create_buf(false, true)
+      vim.bo[buf].filetype = ft
+      nvf_lint(buf)
+      assert(vim.api.nvim_get_current_buf() == current and vim.fn.getcwd() == workspace)
+      return buf
+    end
+    local eslint = lint.linters.eslint
+    assert(vim.fn.executable(eslint.cmd) == 1 and eslint.stdin)
+    local local_eslint = workspace .. "/node_modules/.bin/eslint"
+    vim.fn.mkdir(vim.fs.dirname(local_eslint), "p")
+    vim.fn.writefile({ "#!/bin/sh", "exit 0" }, local_eslint)
+    assert(vim.uv.fs_chmod(local_eslint, 448))
+    local configured = run(app .. "/src/App.tsx", "typescriptreact")
+    local parent = run(workspace .. "/index.js", "javascript")
+    run(root .. "/unconfigured.ts", "typescript")
+    run(nil, "javascriptreact")
+    local shell = run(root .. "/script.sh", "sh")
+    assert(#calls == 3, vim.inspect(calls))
+    assert(calls[1].linter.name == "eslint" and calls[1].cwd == app and calls[1].buf == configured)
+    assert(calls[2].linter.name == "eslint" and calls[2].cwd == workspace and calls[2].buf == parent)
+    assert(calls[1].linter.cmd == local_eslint and calls[2].linter.cmd == local_eslint)
+    assert(calls[3].linter.name == "shellcheck" and calls[3].buf == shell)
+    assert(eslint.cwd == nil and eslint.cmd ~= local_eslint)
+    assert(vim.fn.delete(local_eslint) == 0)
+    lint.lint = original
+    vim.cmd.cd(cwd)
+
+    vim.fn.writefile(
+      { 'module.exports = [{ files: ["**/*.jsx"], rules: { "no-debugger": "error" } }];' },
+      app .. "/eslint.config.cjs"
+    )
+    local file = app .. "/src/sample.jsx"
+    vim.fn.writefile({ "debugger;" }, file)
+    vim.cmd.edit(file)
+    local buf = vim.api.nvim_get_current_buf()
+    local ns = lint.get_namespace("eslint")
+    nvf_lint(buf)
+    local diagnostics
+    assert(
+      vim.wait(10000, function()
+        diagnostics = vim.diagnostic.get(buf, { namespace = ns })
+        return #diagnostics > 0
+      end),
+      "ESLint did not publish diagnostics"
+    )
+    assert(diagnostics[1].code == "no-debugger" and vim.fn.getcwd() == cwd, vim.inspect(diagnostics))
+  end)
+
+  test("clangd attaches from a subproject and Conform uses clang-format", function()
+    local repo = root .. "/clang"
+    local app = repo .. "/app"
+    vim.fn.mkdir(repo .. "/.git", "p")
+    vim.fn.mkdir(app .. "/src", "p")
+    vim.fn.writefile({ "-std=c17" }, app .. "/compile_flags.txt")
+    vim.fn.writefile({ "BasedOnStyle: LLVM" }, app .. "/.clang-format")
+    local file = app .. "/src/main.c"
+    vim.fn.writefile({ "int main(void){return 0;}" }, file)
+    vim.lsp.start = start_lsp
+    vim.cmd.edit(file)
+    local client
+    assert(
+      vim.wait(10000, function()
+        client = vim.lsp.get_clients({ bufnr = 0, name = "clangd" })[1]
+        return client ~= nil
+      end),
+      "clangd did not attach; check " .. vim.lsp.log.get_filename()
+    )
+    assert(client.root_dir == app, vim.inspect(client.root_dir))
+    assert(type(mapping("<leader>la", "n").callback) == "function")
+    local visual = mapping("<leader>la", "x")
+    assert(visual.buffer == 1 and visual.callback == vim.lsp.buf.code_action)
+    local conform = require("conform")
+    assert(vim.deep_equal(conform.formatters_by_ft.c, { "clang-format" }))
+    assert(conform.get_formatter_info("clang-format", 0).available)
+    mapping("<leader>lf").callback()
+    assert(vim.api.nvim_get_current_line() == "int main(void) { return 0; }")
+    client:stop()
+    vim.lsp.start = skip_lsp
+    vim.cmd("hide enew")
+  end)
+
+  test("visual indentation keeps the selection active across repeated edits", function()
+    vim.cmd.enew()
+    vim.bo.expandtab = true
+    vim.bo.shiftwidth = 2
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
+    keys("ggVj>>")
+    assert(vim.fn.mode() == "V")
+    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "    one", "    two" }))
+    keys("<<")
+    assert(vim.fn.mode() == "V")
+    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "one", "two" }))
+    keys("<Esc>")
+    vim.cmd("hide enew")
+  end)
+
+  test("Marksman attaches even when the session overrides its .NET runtime", function()
+    local project = root .. "/markdown"
+    -- NVF prioritizes .git over .marksman.toml. Never let it index an ancestor of the fixture.
+    vim.fn.mkdir(project .. "/.git", "p")
+    local dotnet_root, dotnet_root_x64 = vim.env.DOTNET_ROOT, vim.env.DOTNET_ROOT_X64
+    local wrong_runtime = root .. "/wrong-dotnet-runtime"
+    vim.env.DOTNET_ROOT, vim.env.DOTNET_ROOT_X64 = wrong_runtime, wrong_runtime
+    vim.lsp.start = start_lsp
+    for _, name in ipairs({ "README.md", "Notes.md" }) do
+      local path = project .. "/" .. name
+      vim.fn.writefile({ "# Markdown" }, path)
+      vim.cmd.edit(path)
+      local bufnr = vim.api.nvim_get_current_buf()
+      assert(
+        vim.wait(25000, function()
+          return #vim.lsp.get_clients({ bufnr = bufnr, name = "marksman" }) == 1
+        end),
+        "Marksman did not attach to " .. name .. "; check " .. vim.lsp.log.get_filename()
+      )
+    end
+    assert(vim.env.DOTNET_ROOT == wrong_runtime and vim.env.DOTNET_ROOT_X64 == wrong_runtime)
+    vim.env.DOTNET_ROOT, vim.env.DOTNET_ROOT_X64 = dotnet_root, dotnet_root_x64
+    vim.lsp.start = skip_lsp
+  end)
+
+  test("Nix injects Lua and Bash and automatically attaches Otter once", function()
+    local dir = root .. "/embedded"
+    vim.fn.mkdir(dir .. "/.git", "p")
+    local lines = {
+      "{",
+      "  lua = lib.generators.mkLuaInline ''",
+      "    vim.opt.number = true",
+      "  '';",
+      "  postInstall = ''",
+      "    printf 'hello\\n'",
+      "  '';",
+      "}",
+    }
+    vim.fn.writefile({ "{ x = 1; }" }, dir .. "/plain.nix")
+    vim.fn.writefile(vim.list_slice(lines, 5, 8), dir .. "/existing.nix")
+    vim.fn.writefile({ "keep me" }, dir .. "/existing.nix.otter.sh")
+    vim.fn.writefile({ lines[1], unpack(vim.list_slice(lines, 5, 8)) }, dir .. "/embedded.nix")
+    vim.lsp.start = function(config, ...)
+      if config.name ~= "nixd" then
+        return start_lsp(config, ...)
+      end
+    end
+    vim.cmd.edit(dir .. "/plain.nix")
+    local plain = vim.api.nvim_get_current_buf()
+    vim.cmd.edit(dir .. "/existing.nix")
+    local existing = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_lines(existing, 0, 0, false, { lines[1] })
+    vim.cmd("silent write")
+    vim.wait(100, function()
+      return false
+    end)
+    assert(#vim.lsp.get_clients({ bufnr = existing }) == 0)
+    vim.cmd.bwipeout(existing)
+    assert(vim.fn.readfile(dir .. "/existing.nix.otter.sh")[1] == "keep me")
+    vim.cmd.edit(dir .. "/embedded.nix")
+    local buf = vim.api.nvim_get_current_buf()
+    local function otter_clients()
+      return vim.lsp.get_clients({ bufnr = buf, name = "otter-ls[" .. buf .. "]" })
+    end
+    assert(vim.wait(10000, function()
+      return #otter_clients() == 1 and #vim.lsp.get_clients({ name = "bash-language-server" }) > 0
+    end))
+    local bash_id = otter_clients()[1].id
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.cmd("silent write")
+    assert(
+      vim.wait(20000, function()
+        return #otter_clients() == 1
+          and otter_clients()[1].id ~= bash_id
+          and #vim.lsp.get_clients({ name = "lua-language-server" }) > 0
+      end),
+      "Embedded Lua/Bash did not attach; check " .. vim.lsp.log.get_filename()
+    )
+    assert(#vim.lsp.get_clients({ bufnr = plain }) == 0)
+    local parser = vim.treesitter.get_parser(buf, "nix")
+    parser:parse(true)
+    assert(parser:children().lua and parser:children().bash)
+    local id = otter_clients()[1].id
+    vim.api.nvim_exec_autocmds("BufWritePost", { group = "komi_editor", buffer = buf })
+    vim.wait(100, function()
+      return false
+    end)
+    assert(#otter_clients() == 1 and otter_clients()[1].id == id)
+    local late = dir .. "/embedded.nix.otter.lua"
+    assert(vim.fn.filereadable(late) == 0)
+    vim.fn.writefile({ "also keep me" }, late)
+    vim.cmd.bwipeout(buf)
+    assert(vim.fn.readfile(late)[1] == "also keep me")
+    vim.lsp.start = skip_lsp
+  end)
+
+  test("concatenated Nix hooks inject Bash and get Otter completion", function()
+    local dir = root .. "/appended-hooks"
+    vim.fn.mkdir(dir .. "/.git", "p")
+    local file = dir .. "/package.nix"
+    local lines = {
+      "previous: {",
+      "  preCheck = (previous.preCheck or \"\") + ''",
+      [[    export GST_PLUGIN_PATH="${deps}/lib''${GST_PLUGIN_PATH:+:$GST_PLUGIN_PATH}"]],
+      "    expo",
+      "  '';",
+      "  postPatch = (previous.postPatch or \"\") + ''",
+      "    rm -f generated.js",
+      "  '';",
+      '  postInstall = (previous.postInstall or "") + "install main $out";',
+      '  note = (previous.note or "") + "ordinary text";',
+      "}",
+    }
+    vim.fn.writefile(lines, file)
+    vim.lsp.start = function(config, ...)
+      if config.name ~= "nixd" then
+        return start_lsp(config, ...)
+      end
+    end
+    vim.cmd.edit(file)
+    local buf = vim.api.nvim_get_current_buf()
+    local parser = vim.treesitter.get_parser(buf, "nix")
+    parser:parse(true)
+    local function language_at(line, text)
+      local col = assert(lines[line]:find(text, 1, true)) - 1
+      return parser:language_for_range({ line - 1, col, line - 1, col + #text }):lang()
+    end
+    assert(language_at(3, "export") == "bash")
+    assert(language_at(3, "deps") == "nix")
+    assert(language_at(4, "expo") == "bash")
+    assert(language_at(7, "rm") == "bash")
+    assert(language_at(9, "install main") == "bash")
+    assert(language_at(10, "ordinary text") == "nix")
+    local otter
+    assert(
+      vim.wait(15000, function()
+        otter = vim.lsp.get_clients({ bufnr = buf, name = "otter-ls[" .. buf .. "]" })[1]
+        local state = vim.b[buf].komi_otter_auto
+        return otter
+          and state
+          and #vim.lsp.get_clients({ bufnr = state.buffers.bash, name = "bash-language-server" }) == 1
+      end),
+      "Bash server did not attach to the virtual buffer"
+    )
+    local pending, items, completion_error = false, {}, nil
+    assert(
+      vim.wait(10000, function()
+        if vim.iter(items):any(function(item)
+          return item.label == "export"
+        end) then
+          return true
+        end
+        if not pending and not completion_error then
+          -- The Bash server indexes the new virtual document asynchronously.
+          pending = true
+          otter:request("textDocument/completion", {
+            textDocument = { uri = vim.uri_from_bufnr(buf) },
+            position = { line = 3, character = #lines[4] },
+          }, function(err, result)
+            pending, items, completion_error = false, result and (result.items or result) or {}, err
+          end, buf)
+        end
+        return false
+      end, 150),
+      "No export completion from Otter: " .. vim.inspect({ error = completion_error, items = items })
+    )
+    vim.cmd.bwipeout(buf)
+    vim.lsp.start = skip_lsp
   end)
 
   test("inlay hints initialize once and manual toggling is buffer-local", function()
@@ -169,6 +450,44 @@ local function run()
     assert(vim.tbl_contains(pickers.live_grep.additional_args, "--hidden"))
   end)
 
+  test("Telescope project keys use the buffer root without changing cwd", function()
+    local repo = root .. "/search"
+    local app = repo .. "/packages/app"
+    vim.fn.mkdir(repo .. "/.git", "p")
+    vim.fn.mkdir(app, "p")
+    vim.fn.writefile({ "{}" }, app .. "/package.json")
+    local telescope = require("telescope.builtin")
+    local cwd = vim.fn.getcwd()
+    local pickers = { sf = "find_files", sg = "live_grep", sw = "grep_string" }
+    local originals = {}
+    local picked, used_root
+    for _, picker in pairs(pickers) do
+      originals[picker] = telescope[picker]
+      telescope[picker] = function(opts)
+        picked, used_root = picker, opts.cwd
+      end
+    end
+    local function pick(lhs)
+      mapping("<leader>" .. lhs).callback()
+      -- lz.n's first-use callback re-feeds the real mapping.
+      vim.api.nvim_feedkeys("", "x", false)
+    end
+    vim.cmd.edit(app .. "/main.ts")
+    for lhs, picker in pairs(pickers) do
+      pick(lhs)
+      assert(picked == picker and used_root == app and vim.fn.getcwd() == cwd, vim.inspect({ picked, used_root }))
+    end
+    vim.cmd.edit(repo .. "/README.md")
+    pick("sf")
+    assert(used_root == repo)
+    vim.cmd.enew()
+    pick("sg")
+    assert(used_root == cwd and vim.fn.getcwd() == cwd)
+    for picker, original in pairs(originals) do
+      telescope[picker] = original
+    end
+  end)
+
   test("AI plugins load without reading tokens or starting a conversation", function()
     assert(vim.fn.exists(":CodeCompanionChat") == 2)
     assert(vim.fn.exists(":ClaudeCode") == 2)
@@ -183,7 +502,8 @@ local function run()
   test("DAP adapters and launch/attach configurations are installed", function()
     local dap = require("dap")
     for _, ft in ipairs({
-      "cs",
+      "c",
+      "cpp",
       "python",
       "go",
       "rust",
@@ -198,7 +518,7 @@ local function run()
         assert(dap.adapters[config.type], "missing adapter: " .. config.type)
       end
     end
-    for _, name in ipairs({ "coreclr", "pwa-node", "codelldb" }) do
+    for _, name in ipairs({ "pwa-node", "codelldb" }) do
       local adapter = dap.adapters[name]
       assert(vim.fn.executable(adapter.command or adapter.executable.command) == 1)
     end
@@ -211,6 +531,8 @@ local function run()
     end, vscode_config)
     assert(vscode_config.type == "pwa-node")
     assert(type(require("dap-go").debug_test) == "function")
+    assert(mapping("<leader>db").callback == dap.toggle_breakpoint)
+    assert(mapping("<leader>dc").callback == dap.continue)
     assert(type(mapping("<leader>dB").callback) == "function")
     assert(type(mapping("<leader>dl").callback) == "function")
   end)
@@ -241,13 +563,11 @@ local function run()
     local helper, dap = require("komi.dap"), require("dap")
     local project = root .. "/app"
     vim.fn.mkdir(project .. "/src", "p")
-    vim.fn.writefile({ "<Project/>" }, project .. "/App.csproj")
-    vim.cmd.edit(project .. "/src/Test.cs")
+    vim.fn.writefile({ "{}" }, project .. "/package.json")
+    vim.cmd.edit(project .. "/src/Test.ts")
     assert(helper.root() == project)
-    assert(resolve_prompt(dap.configurations.cs[1].program(), nil) == dap.ABORT)
-    assert(resolve_prompt(dap.configurations.cs[1].program(), "missing.dll") == dap.ABORT)
-    vim.fn.writefile({ "dummy DLL" }, project .. "/app.dll")
-    assert(resolve_prompt(dap.configurations.cs[1].program(), "app.dll") == project .. "/app.dll")
+    assert(resolve_prompt(dap.configurations.typescript[1].program(), nil) == dap.ABORT)
+    assert(resolve_prompt(dap.configurations.typescript[1].program(), "missing.js") == dap.ABORT)
     vim.fn.writefile({ "console.log(42)" }, project .. "/main.mjs")
     assert(resolve_prompt(dap.configurations.typescript[1].program(), "main.mjs") == project .. "/main.mjs")
     assert(resolve_prompt(dap.configurations.javascript[2].port(), "70000") == dap.ABORT)
@@ -264,6 +584,45 @@ local function run()
     vim.env.VIRTUAL_ENV = project .. "/.venv"
     assert(helper.python_path() == project .. "/.venv/bin/python")
     vim.env.VIRTUAL_ENV = venv
+  end)
+
+  test("Build & Debug aborts an unconfirmed or failed build without launching a stale target", function()
+    local dap = require("dap")
+    local dir = root .. "/debug-failure"
+    vim.fn.mkdir(dir, "p")
+    vim.fn.writefile({ "int main(void) { return 0; }" }, dir .. "/main.c")
+    vim.fn.writefile({ "#!/bin/sh", "exit 0" }, dir .. "/stale")
+    assert(vim.uv.fs_chmod(dir .. "/stale", 448))
+    vim.fn.writefile({ vim.json.encode({ command = { "false" }, program = "stale" }) }, dir .. "/.nvim-dap-build.json")
+    vim.cmd.edit(dir .. "/main.c")
+    local config = dap.configurations.c[1]
+    local system, confirm, notify = vim.system, vim.fn.confirm, vim.notify
+    local calls = 0
+    vim.system = function(...)
+      calls = calls + 1
+      return system(...)
+    end
+    vim.notify = function() end
+    assert(vim.fn.getqflist({ title = 0 }).title ~= "Build & Debug: false")
+    vim.fn.confirm = function(message, _, default)
+      assert(default == 1 and message:find('"false"', 1, true) and message:find("stale", 1, true))
+      return 0
+    end
+    assert(resolve_prompt(config().program, nil) == dap.ABORT)
+    assert(calls == 0)
+    vim.fn.confirm = function()
+      return 2
+    end
+    assert(resolve_prompt(config().program, nil) == dap.ABORT)
+    assert(calls == 1 and vim.fn.getqflist({ title = 0 }).title == "Build & Debug: false")
+    vim.system = function(_, _, callback)
+      callback({ code = 0, signal = 15 })
+    end
+    assert(resolve_prompt(config().program, nil) == dap.ABORT)
+    vim.bo.modified = true
+    assert(config().program == dap.ABORT)
+    vim.bo.modified = false
+    vim.system, vim.fn.confirm, vim.notify = system, confirm, notify
   end)
 
   test("PlantUML renders unsaved buffers and local includes as text/PNG/SVG", function()

@@ -22,11 +22,6 @@ in {
         codelldb.enable = true;
       };
       adapters = {
-        coreclr = {
-          type = "executable";
-          command = lib.getExe pkgs.netcoredbg;
-          args = ["--interpreter=vscode"];
-        };
         "pwa-node" = {
           type = "server";
           host = "127.0.0.1";
@@ -91,7 +86,11 @@ in {
         action = ''
           function()
             if vim.bo.filetype == "go" then
-              require("dap-go").debug_test()
+              -- dap-go defaults to a path relative to :pwd, but Delve runs from the Go project.
+              require("dap-go").debug_test({
+                cwd = require("komi.dap").root(),
+                program = vim.fn.expand("%:p:h"),
+              })
             else
               vim.notify("Debug nearest test is currently configured for Go only", vim.log.levels.INFO)
             end

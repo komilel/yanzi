@@ -1,13 +1,26 @@
 {
   pkgs,
   lib,
+  inputs,
   ...
-}: {
+}: let
+  otter = (inputs.nvf.inputs.mnw.lib.npinsToPluginsAttrs pkgs "${inputs.nvf}/npins/sources.json").otter-nvim;
+in {
   imports = [
     ./overload.nix
   ];
 
   programs.nvf.settings.vim = {
+    # The pinned Otter deletes sidecar paths on close even for virtual-only buffers.
+    # Keep disk cleanup conditional, so a file created while Neovim is open is safe too.
+    pluginOverrides.otter-nvim = pkgs.runCommand "otter-nvim" {} ''
+      cp -r ${otter} "$out"
+      chmod -R u+w "$out"
+      substituteInPlace "$out/lua/otter/init.lua" \
+        --replace-fail 'vim.fn.delete(otter_path)' \
+          'if OtterConfig.buffers.write_to_disk then vim.fn.delete(otter_path) end'
+    '';
+
     lsp = {
       enable = true;
 
@@ -63,7 +76,7 @@
         format_after_save = null;
         format_on_save = lib.generators.mkLuaInline ''
           function(bufnr)
-            if not vim.g.formatsave or vim.b[bufnr].disableFormatSave then
+            if not vim.g.nvf_format_save or vim.b[bufnr].disableFormatSave then
               return
             end
             return { lsp_format = "fallback", timeout_ms = 1500 }

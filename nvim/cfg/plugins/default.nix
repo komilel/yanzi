@@ -36,16 +36,16 @@
           {
             key = "<leader>sf";
             mode = "n";
-            action = "function() return require('telescope.builtin').find_files() end";
-            desc = "Telescope: [S]earch [F]iles";
+            action = "function() return require('komi.project').pick('find_files') end";
+            desc = "Telescope: Search project files";
             lua = true;
           }
 
           {
             key = "<leader>sg";
             mode = "n";
-            action = "function() return require('telescope.builtin').live_grep() end";
-            desc = "Telescope: [S]earch by [G]rep";
+            action = "function() return require('komi.project').pick('live_grep') end";
+            desc = "Telescope: Grep project";
             lua = true;
           }
 
@@ -68,8 +68,8 @@
           {
             key = "<leader>sw";
             mode = "n";
-            action = "function() return require('telescope.builtin').grep_string() end";
-            desc = "Telescope: Search current word (under cursor)";
+            action = "function() return require('komi.project').pick('grep_string') end";
+            desc = "Telescope: Search project for word under cursor";
             lua = true;
           }
 

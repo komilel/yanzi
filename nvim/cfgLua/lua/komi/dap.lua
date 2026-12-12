@@ -1,29 +1,10 @@
+local project = require("komi.project")
 local M = {}
 local options = {}
 local paths = {}
 
-local markers = {
-  cs = { "%.csproj$", "%.slnx?$" },
-  python = { "^pyproject%.toml$", "^setup%.py$", "^%.venv$", "^venv$", "^requirements%.txt$" },
-  go = { "^go%.mod$", "^go%.work$" },
-  rust = { "^Cargo%.toml$" },
-  zig = { "^build%.zig$" },
-  javascript = { "^package%.json$" },
-  typescript = { "^package%.json$" },
-  javascriptreact = { "^package%.json$" },
-  typescriptreact = { "^package%.json$" },
-}
-
 function M.root()
-  local patterns = markers[vim.bo.filetype] or {}
-  return vim.fs.root(0, function(name)
-    for _, pattern in ipairs(patterns) do
-      if name:match(pattern) then
-        return true
-      end
-    end
-    return false
-  end) or vim.fs.root(0, ".git") or vim.fn.getcwd()
+  return project.root(0) or vim.fn.getcwd()
 end
 
 -- nvim-dap evaluates coroutine-valued fields asynchronously. Cancellation must
@@ -131,6 +112,7 @@ function M.setup(opts)
   local pick_process = require("dap.utils").pick_process
   local function native(kind, subdir)
     return {
+      require("komi.build_debug").configuration(kind),
       {
         type = "codelldb",
         request = "launch",
@@ -151,28 +133,10 @@ function M.setup(opts)
       },
     }
   end
+  dap.configurations.c = native("C", "build/")
+  dap.configurations.cpp = native("C++", "build/")
   dap.configurations.rust = native("Rust", "target/debug/")
   dap.configurations.zig = native("Zig", "zig-out/bin/")
-  dap.configurations.cs = {
-    {
-      type = "coreclr",
-      request = "launch",
-      name = ".NET: launch DLL (dotnet build first)",
-      program = function()
-        return M.program(".NET DLL", "bin/Debug/", ".dll")
-      end,
-      cwd = M.root,
-      stopAtEntry = false,
-      console = "integratedTerminal",
-      args = {},
-    },
-    {
-      type = "coreclr",
-      request = "attach",
-      name = ".NET: attach to process",
-      processId = pick_process,
-    },
-  }
   dap.configurations.python = {
     {
       type = "debugpy",
@@ -214,6 +178,10 @@ function M.setup(opts)
     local root = M.root()
     return { root .. "/**/*.js", root .. "/**/*.mjs", root .. "/**/*.cjs", "!**/node_modules/**" }
   end
+  local function source_map_locations()
+    -- js-debug otherwise derives this from outFiles, which omit external .js.map files.
+    return { M.root() .. "/**", "!**/node_modules/**" }
+  end
   for _, ft in ipairs(js_filetypes) do
     local program = function()
       return M.program("Built JavaScript", "dist/", { ".js", ".mjs", ".cjs" })
@@ -230,6 +198,7 @@ function M.setup(opts)
         program = program,
         cwd = M.root,
         sourceMaps = true,
+        resolveSourceMapLocations = source_map_locations,
         outFiles = out_files,
         console = "integratedTerminal",
       },
@@ -243,6 +212,7 @@ function M.setup(opts)
         end,
         cwd = M.root,
         sourceMaps = true,
+        resolveSourceMapLocations = source_map_locations,
         outFiles = out_files,
       },
     }
@@ -251,9 +221,22 @@ function M.setup(opts)
   -- Keep project-specific .vscode/launch.json configurations usable alongside
   -- these defaults. No builds or package installs happen implicitly on launch.
   local vscode = require("dap.ext.vscode")
-  vscode.type_to_filetypes.coreclr = { "cs" }
+  vscode.type_to_filetypes.codelldb = { "c", "cpp", "rust", "zig" }
   vscode.type_to_filetypes["pwa-node"] = js_filetypes
   vscode.type_to_filetypes.node = js_filetypes
+  dap.adapters["pwa-node"].enrich_config = function(config, callback)
+    if
+      config.request == "launch"
+      and config.sourceMaps
+      and config.runtimeSourcemapPausePatterns == nil
+      and type(config.program) == "string"
+      and vim.startswith(config.program, "/")
+    then
+      -- Give js-debug time to bind original-source breakpoints before the entry script runs.
+      config.runtimeSourcemapPausePatterns = { config.program }
+    end
+    callback(config)
+  end
   dap.adapters.node = function(callback, config)
     config.type = "pwa-node" -- VS Code commonly writes type="node" in launch.json.
     callback(vim.deepcopy(dap.adapters["pwa-node"]))

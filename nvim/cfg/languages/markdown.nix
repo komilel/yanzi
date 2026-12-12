@@ -4,6 +4,17 @@
   ...
 }: {
   programs.nvf.settings.vim = {
+    # Do not let the session's .NET 10 environment override Marksman's packaged runtime.
+    lsp.servers.marksman.cmd = lib.mkForce [
+      (lib.getExe' pkgs.coreutils "env")
+      "-u"
+      "DOTNET_ROOT"
+      "-u"
+      "DOTNET_ROOT_X64"
+      (lib.getExe pkgs.marksman)
+      "server"
+    ];
+
     languages = {
       markdown = {
         enable = true;

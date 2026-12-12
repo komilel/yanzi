@@ -18,16 +18,39 @@ local function write(path, lines)
   vim.fn.mkdir(vim.fs.dirname(path), "p")
   vim.fn.writefile(lines, path)
 end
-local function command(argv, cwd)
-  local result = vim.system(argv, { cwd = cwd, text = true, timeout = 60000 }):wait()
+local function command(argv, cwd, timeout)
+  local result = vim.system(argv, { cwd = cwd, text = true, timeout = timeout or 60000 }):wait()
   assert(result.code == 0, table.concat(argv, " ") .. "\n" .. (result.stderr or "") .. (result.stdout or ""))
 end
-local function exercise(label, path, line, config)
+local function mapping(lhs)
+  return assert(vim.fn.maparg("<leader>" .. lhs, "n", false, true).callback, "Missing DAP map: " .. lhs)
+end
+
+local function launch_first(program)
+  local select, input, confirm = vim.ui.select, vim.ui.input, vim.fn.confirm
+  vim.ui.select = function(items, _, callback)
+    callback(items[1], 1)
+  end
+  vim.fn.confirm = function(_, _, default)
+    assert(default == 1, "Project build defaults to Run")
+    return 2
+  end
+  vim.ui.input = function(_, callback)
+    assert(program, "Unexpected launch prompt")
+    callback(program)
+  end
+  mapping("dc")()
+  return function()
+    vim.ui.select, vim.ui.input, vim.fn.confirm = select, input, confirm
+  end
+end
+
+local function exercise(label, path, line, start)
   errors = {}
   vim.cmd.edit(path)
   dap.clear_breakpoints()
   vim.api.nvim_win_set_cursor(0, { line, 0 })
-  dap.set_breakpoint()
+  mapping("db")()
   local stopped = false
   local output = {}
   dap.listeners.after.event_output["integration"] = function(_, body)
@@ -38,14 +61,14 @@ local function exercise(label, path, line, config)
       stopped = true
     end
   end
-  config.console = "internalConsole"
-  dap.run(config)
-  assert(
-    vim.wait(45000, function()
-      return stopped or #errors > 0
-    end),
-    label .. " never hit its breakpoint"
-  )
+  local restore = start()
+  local finished = vim.wait(120000, function()
+    return stopped or #errors > 0
+  end)
+  if restore then
+    restore()
+  end
+  assert(finished, label .. " never hit its breakpoint\n" .. table.concat(output))
   assert(stopped, label .. ": " .. table.concat(errors, "\n") .. "\n" .. table.concat(output))
   -- event_stopped starts asynchronous thread/stack loading; wait until the
   -- client has a focused frame before invoking Continue, just as the UI does.
@@ -56,7 +79,9 @@ local function exercise(label, path, line, config)
     end),
     label .. " did not load a stopped stack frame"
   )
-  dap.continue()
+  local frame = dap.session().current_frame
+  assert(frame.source and frame.source.path == path and frame.line == line, label .. ": " .. vim.inspect(frame))
+  mapping("dc")()
   assert(
     vim.wait(15000, function()
       return next(dap.sessions()) == nil
@@ -73,35 +98,18 @@ local function run()
   assert(vim.v.errmsg == "", vim.v.errmsg)
   vim.cmd.cd(root)
   write(root .. "/main.py", { "value = 42", "print(value)", "print('python done')" })
-  local python = vim.deepcopy(dap.configurations.python[1])
-  python.program = root .. "/main.py"
-  python.cwd = root
-  exercise("Python/debugpy", root .. "/main.py", 2, python)
+  exercise("Python/debugpy", root .. "/main.py", 2, launch_first)
 
   write(root .. "/main.js", { "const value = 42;", "console.log(value);", "console.log('node done');" })
-  local node = vim.deepcopy(dap.configurations.javascript[1])
-  node.program, node.cwd = root .. "/main.js", root
-  node.type = "node" -- Also exercise the common VS Code launch.json alias.
-  exercise("Node/js-debug", root .. "/main.js", 2, node)
+  exercise("Node/js-debug", root .. "/main.js", 2, launch_first)
 
-  local cs = root .. "/cs"
-  write(cs .. "/NuGet.Config", { "<configuration><packageSources><clear /></packageSources></configuration>" })
-  write(cs .. "/App.csproj", {
-    '<Project Sdk="Microsoft.NET.Sdk">',
-    "<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>",
-    "</Project>",
-  })
-  write(
-    cs .. "/Program.cs",
-    { "var value = 42;", "System.Console.WriteLine(value);", 'System.Console.WriteLine("dotnet done");' }
-  )
-  vim.env.DOTNET_CLI_HOME = root .. "/dotnet"
-  vim.env.DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1"
-  vim.env.DOTNET_CLI_TELEMETRY_OPTOUT = "1"
-  command({ "dotnet", "build", "App.csproj", "--configuration", "Debug", "--output", cs .. "/bin", "--nologo" }, cs)
-  local coreclr = vim.deepcopy(dap.configurations.cs[1])
-  coreclr.program, coreclr.cwd = cs .. "/bin/App.dll", cs
-  exercise(".NET 10/netcoredbg", cs .. "/Program.cs", 2, coreclr)
+  local ts = root .. "/ts"
+  write(ts .. "/package.json", { "{}" })
+  write(ts .. "/src/main.ts", { "const value: number = 42;", "console.log(value);" })
+  command({ "tsc", "--sourceMap", "--outDir", "dist", "src/main.ts" }, ts)
+  exercise("TypeScript/js-debug (source map)", ts .. "/src/main.ts", 2, function()
+    return launch_first("dist/main.js")
+  end)
 
   local go = root .. "/go"
   write(go .. "/go.mod", { "module example.test/debug", "", "go 1.24" })
@@ -110,36 +118,61 @@ local function run()
     { "package main", 'import "fmt"', "func main() {", "  value := 42", "  fmt.Println(value)", "}" }
   )
   vim.env.GOPROXY, vim.env.GOSUMDB, vim.env.GOTOOLCHAIN = "off", "off", "local"
-  local golang = vim.deepcopy(dap.configurations.go[1])
-  golang.program, golang.cwd = go, go
-  exercise("Go/Delve", go .. "/main.go", 5, golang)
-  write(go .. "/main_test.go", {
-    "package main",
+  vim.env.GOFLAGS = "-buildvcs=false" -- Scratch fixtures do not belong to an ancestor Git repo.
+  exercise("Go/Delve", go .. "/main.go", 5, launch_first)
+  write(go .. "/internal/sample/main_test.go", {
+    "package sample",
     'import "testing"',
     "func TestValue(t *testing.T) {",
     "  value := 42",
     "  if value != 42 { t.Fatal(value) }",
     "}",
   })
-  local gotest
-  for _, config in ipairs(dap.configurations.go) do
-    if config.mode == "test" then
-      gotest = vim.deepcopy(config)
-      break
-    end
-  end
-  assert(gotest, "Go test configuration is missing")
-  exercise("Go tests/Delve", go .. "/main_test.go", 5, gotest)
+  exercise("Go nearest test/Delve (nested package)", go .. "/internal/sample/main_test.go", 5, function()
+    mapping("dt")()
+  end)
 
+  local c = root .. "/c project"
   write(
-    root .. "/native.c",
+    c .. "/src/main.c",
     { "#include <stdio.h>", "int main(void) {", "  int value = 42;", '  printf("%d\\n", value);', "  return 0;", "}" }
   )
-  command({ "cc", "-g", "-O0", root .. "/native.c", "-o", root .. "/native" }, root)
-  local native = vim.deepcopy(dap.configurations.rust[1])
-  native.program, native.cwd = root .. "/native", root
-  exercise("CodeLLDB (shared Rust/Zig adapter)", root .. "/native.c", 4, native)
-  print("6 real DAP integration tests passed")
+  exercise("C Build & Debug/CodeLLDB", c .. "/src/main.c", 4, launch_first)
+  vim.fn.mkdir(c .. "/build", "p")
+  write(c .. "/.nvim-dap-build.json", {
+    vim.json.encode({ command = { "cc", "-g", "-O0", "src/main.c", "-o", "build/main" }, program = "build/main" }),
+  })
+  exercise("C project build/CodeLLDB (explicit command)", c .. "/src/main.c", 4, launch_first)
+
+  local rust = root .. "/rust"
+  vim.env.CARGO_NET_OFFLINE = "true"
+  write(rust .. "/Cargo.toml", { "[package]", 'name = "debug-fixture"', 'version = "0.1.0"', 'edition = "2021"' })
+  write(rust .. "/src/main.rs", { "fn main() {", "    let value = 42;", "    std::process::exit(value - 42);", "}" })
+  exercise("Cargo Build & Debug/CodeLLDB", rust .. "/src/main.rs", 3, launch_first)
+
+  local zig = root .. "/zig"
+  write(zig .. "/src/main.zig", {
+    'const std = @import("std");',
+    "pub fn main() void {",
+    "    var value: u8 = 41;",
+    "    value += 1;",
+    "    std.process.exit(value - 42);",
+    "}",
+  })
+  exercise("Zig Build & Debug/CodeLLDB", zig .. "/src/main.zig", 4, launch_first)
+  write(zig .. "/build.zig", {
+    'const std = @import("std");',
+    "pub fn build(b: *std.Build) void {",
+    '    const exe = b.addExecutable(.{ .name = "fixture", .root_module = b.createModule(.{',
+    '        .root_source_file = b.path("src/main.zig"), .target = b.graph.host, .optimize = .Debug,',
+    "    }) });",
+    "    b.installArtifact(exe);",
+    "}",
+  })
+  -- Bootstrap Zig's build runner outside the debugger wait (expensive in a cold cache).
+  command({ "zig", "build", "--help" }, zig, 360000)
+  exercise("Zig project Build & Debug/CodeLLDB", zig .. "/src/main.zig", 4, launch_first)
+  print("10 real DAP integration tests passed")
 end
 
 local ok, err = xpcall(run, debug.traceback)

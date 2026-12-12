@@ -130,6 +130,20 @@
       }
 
       {
+        key = "<lt>";
+        mode = "x";
+        action = "<lt>gv";
+        desc = "Unindent and reselect";
+      }
+
+      {
+        key = ">";
+        mode = "x";
+        action = ">gv";
+        desc = "Indent and reselect";
+      }
+
+      {
         key = "<leader>y";
         mode = ["n" "x"];
         action = "\"+y";

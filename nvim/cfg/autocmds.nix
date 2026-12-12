@@ -2,16 +2,14 @@
   programs.nvf.settings.vim = {
     augroups = [{name = "komi_editor";}];
     autocmds = [
-      # Treesitter indentation excludes cs; set the fallback once, not on BufEnter.
       {
-        event = ["FileType"];
-        pattern = ["cs"];
+        event = ["BufReadPost" "BufWritePost"];
+        pattern = ["*.nix"];
         group = "komi_editor";
-        desc = "Built-in indent rules for C#";
+        desc = "Enable Otter for embedded Bash or Lua";
         callback = lib.generators.mkLuaInline ''
           function(args)
-            vim.bo[args.buf].indentexpr = ""
-            vim.bo[args.buf].smartindent = true
+            require("komi.embedded").refresh(args.buf)
           end
         '';
       }
@@ -22,6 +20,11 @@
         callback = lib.generators.mkLuaInline ''
           function(args)
             local client = vim.lsp.get_client_by_id(args.data.client_id)
+            if client and client:supports_method("textDocument/codeAction", args.buf) then
+              vim.keymap.set("x", "<leader>la", vim.lsp.buf.code_action, {
+                buffer = args.buf, desc = "LSP: Code action on selection",
+              })
+            end
             if client and client:supports_method("textDocument/inlayHint", args.buf)
                 and not vim.b[args.buf].komi_inlay_hints_initialized then
               vim.b[args.buf].komi_inlay_hints_initialized = true

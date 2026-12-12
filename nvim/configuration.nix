@@ -135,10 +135,7 @@
           enable = true;
         };
 
-        indent = {
-          enable = true;
-          excludes = ["cs"];
-        };
+        indent.enable = true;
 
         # Language modules supply their parsers; avoid bundling every grammar.
       };
