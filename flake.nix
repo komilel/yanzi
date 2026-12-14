@@ -17,10 +17,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    noctalia = {
-      url = "github:noctalia-dev/noctalia/cachix";
-    };
-
     silentSDDM = {
       url = "github:uiriansan/SilentSDDM";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -46,6 +42,13 @@
     };
 
     kilex.url = "git+file:///home/komi/Projs/kilex?ref=main";
+
+    # Use ./dev in Kov for worktree edits. After committing to main, run
+    # `nix flake update kov` here to select the new revision.
+    kov = {
+      url = "git+file:///home/komi/Projs/kov?ref=main";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = {
@@ -57,6 +60,7 @@
     ...
   } @ inputs: let
     system = "x86_64-linux";
+    kov = inputs.kov.packages.${system}.default;
   in {
     packages.${system} = {
       fingerprint-ocv = nixpkgs.legacyPackages.${system}.callPackage ./modules/fingerprint/package.nix {};
@@ -81,7 +85,7 @@
 
     nixosConfigurations.Niko = nixpkgs.lib.nixosSystem {
       inherit system;
-      specialArgs = {inherit self inputs system;};
+      specialArgs = {inherit self inputs system kov;};
       modules = [
         nvf.nixosModules.default
         inputs.shluz.nixosModules.default
@@ -96,7 +100,7 @@
         {
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
-          home-manager.extraSpecialArgs = {inherit inputs system;};
+          home-manager.extraSpecialArgs = {inherit inputs system kov;};
           home-manager.users.komi = ./home/home.nix;
         }
       ];

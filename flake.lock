@@ -149,6 +149,27 @@
         "url": "file:///home/komi/Projs/kilex"
       }
     },
+    "kov": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797076022,
+        "narHash": "sha256-qZ8sV1azXAIRAsRZmN3S8mnGNCRXAE6W1L6Q9nA16r8=",
+        "ref": "main",
+        "rev": "e92c745ddd83102156e9fd6c92d95990adaa87ad",
+        "revCount": 24,
+        "type": "git",
+        "url": "file:///home/komi/Projs/kov"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "file:///home/komi/Projs/kov"
+      }
+    },
     "llm-agents": {
       "inputs": {
         "bun2nix": "bun2nix",
@@ -253,19 +274,6 @@
     "nixpkgs_4": {
       "locked": {
         "lastModified": 1795234589,
-        "narHash": "sha256-pAEASBc6wof0S58XcSEdZoQ2iFQDkCnZwH+wFLrkd1Q=",
-        "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
-        "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/unstable/nixos-26.11pre1125864.2786a2a72088/nixexprs.tar.zst"
-      },
-      "original": {
-        "type": "tarball",
-        "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
-      }
-    },
-    "nixpkgs_5": {
-      "locked": {
-        "lastModified": 1795234589,
         "narHash": "sha256-f/VVvxf5RsQgWVhUtefoca5ktVg0DA2bnkMOcmSnozo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
@@ -276,25 +284,6 @@
         "owner": "NixOS",
         "ref": "nixos-unstable",
         "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "noctalia": {
-      "inputs": {
-        "nixpkgs": "nixpkgs_4"
-      },
-      "locked": {
-        "lastModified": 1795324757,
-        "narHash": "sha256-sOgG1glepNVg7W/0W+AcxdfKwrc0WxNvS1p95mx6bn0=",
-        "owner": "noctalia-dev",
-        "repo": "noctalia",
-        "rev": "d919a14952e308d5bbc2d01c81362f8fbad371f4",
-        "type": "github"
-      },
-      "original": {
-        "owner": "noctalia-dev",
-        "ref": "cachix",
-        "repo": "noctalia",
         "type": "github"
       }
     },
@@ -323,7 +312,7 @@
     "oglgl": {
       "inputs": {
         "flake-utils": "flake-utils",
-        "nixpkgs": "nixpkgs_5"
+        "nixpkgs": "nixpkgs_4"
       },
       "locked": {
         "lastModified": 1758806115,
@@ -343,10 +332,10 @@
       "inputs": {
         "home-manager": "home-manager",
         "kilex": "kilex",
+        "kov": "kov",
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-firmware": "nixpkgs-firmware",
-        "noctalia": "noctalia",
         "nvf": "nvf",
         "oglgl": "oglgl",
         "shluz": "shluz",

@@ -38,7 +38,6 @@ in {
       qalculate-gtk
       thunderbird
       simple-scan
-      vicinae
       inkscape-with-extensions
       figma-linux
       gimp
@@ -120,6 +119,5 @@ in {
       inputs.zen-browser.packages.${system}.default
       inputs.oglgl.packages.${system}.default
       inputs.llm-agents.packages.${system}.pi
-      inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default
     ];
 }

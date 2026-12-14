@@ -1,6 +1,7 @@
 {
   config,
   inputs,
+  kov,
   lib,
   pkgs,
   system,
@@ -23,10 +24,17 @@ in {
 
   networking.hostName = "Niko";
 
+  # logind owns lid-triggered suspend; do not suspend when docked.
+  services.logind.settings.Login = {
+    HandleLidSwitch = "suspend";
+    HandleLidSwitchExternalPower = "suspend";
+    HandleLidSwitchDocked = "ignore";
+  };
+
   services.fingerprint-ocv = {
     enable = true;
-    # Noctalia handles lockscreen fingerprints directly over D-Bus. Keep its
-    # "login" password stack untouched; opt in only these local PAM consumers.
+    # Kov verifies lockscreen fingerprints directly over D-Bus. Keep the
+    # password-only "login" stack and opt in only these local PAM consumers.
     pamServices = ["sudo" "sddm" "polkit-1"];
   };
 
@@ -79,7 +87,7 @@ in {
       hunspellDicts.ru_RU
 
       # Flakes
-      inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default
+      kov
       inputs.kilex.packages.${system}.default
 
       # SDDM theme and its intentionally retained development artifact
