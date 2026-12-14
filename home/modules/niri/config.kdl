@@ -1,5 +1,6 @@
-// Includes
-include "private.kdl"
+// Filled by home/modules/niri.nix. The private file stays outside the store.
+include optional=true @kov-private@
+include @kov-glass@
 
 // Colors from wallust
 // include "/home/komi/.cache/wallust/colors-niri.kdl"
@@ -239,9 +240,7 @@ layout {
   }
 }
 
-switch-events {
-  lid-close { spawn "systemctl" "suspend"; }
-}
+// logind handles lid-close suspend on Niko; do not add a Niri lid-close binding.
 
 // Add lines like this to spawn processes at startup.
 // Note that running niri as a session supports xdg-desktop-autostart,
@@ -251,9 +250,7 @@ switch-events {
 // Autolaunch
 spawn-sh-at-startup "gnome-keyring-daemon --start --components=secrets"
 
-spawn-at-startup "vicinae" "server"
-
-spawn-at-startup "noctalia"
+spawn-at-startup @kov-session@ "--polkit" "--clipboard" "--lock" "--idle" "--wallpaper" @kov-wallpaper@
 
 // Input method daemon (fcitx5). Started here because niri, being a
 // standalone compositor, does not run the XDG autostart entries on its own.
@@ -327,7 +324,7 @@ window-rule {
 // Apply blur to all windows
 window-rule {
   match title=r#".*"#
-  
+
   background-effect {
     blur true
   }
@@ -377,7 +374,7 @@ binds {
 
   // Apps
   Mod+Q hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty"; }
-  Mod+Alt+R hotkey-overlay-title="Run An Emoji Picker" { spawn-sh "vicinae vicinae://launch/core/search-emojis"; }
+  Mod+Alt+R hotkey-overlay-title="Emoji Picker" repeat=false { spawn "kov" "msg" "emoji"; }
   Mod+B hotkey-overlay-title="Browser: zen" { spawn "zen-beta"; }
   Mod+E hotkey-overlay-title="File Manager: thunar" { spawn "thunar"; }
   Mod+T hotkey-overlay-title="Open Telegram" { spawn "Telegram"; }
@@ -386,40 +383,26 @@ binds {
   Mod+G hotkey-overlay-title="Open Obsidian" { spawn "obsidian"; }
   Mod+X hotkey-overlay-title="Open Wechat (AUR: Arch Distrobox)" { spawn "wechat-arch"; }
 
-  // Noctalia
-  // Core Noctalia binds
-  Mod+A { spawn-sh "noctalia msg panel-toggle control-center"; }
-  Mod+Slash { spawn-sh "noctalia msg settings-toggle"; }
-  Mod+N hotkey-overlay-title="Toggle Notes" repeat=false { spawn "noctalia" "msg" "panel-toggle" "noctalia/notes:panel"; }
+  // Kov desktop. Mod+Slash has no equivalent standalone Settings action.
+  Mod+A hotkey-overlay-title="Control Center" repeat=false { spawn "kov" "msg" "control" "toggle"; }
+  Mod+N hotkey-overlay-title="Quick Notes" repeat=false { spawn "kov" "msg" "notes" "toggle"; }
+  Mod+W hotkey-overlay-title="Wallpaper Picker" repeat=false { spawn "kov" "msg" "wallpaper" "toggle"; }
+  Mod+Alt+W hotkey-overlay-title="Random Wallpaper" repeat=false { spawn "kov" "msg" "wallpaper" "random"; }
+  Mod+R hotkey-overlay-title="Application Launcher" repeat=false { spawn "kov" "msg" "launcher" "toggle"; }
+  Mod+Alt+V hotkey-overlay-title="Clipboard History" repeat=false { spawn "kov" "msg" "clipboard"; }
 
-  // Wallpaper keybinds
-  Mod+Alt+W { spawn-sh "noctalia msg wallpaper-random"; }
-  Mod+W { spawn-sh "noctalia msg panel-toggle wallpaper"; }
+  XF86AudioRaiseVolume { spawn "kov" "msg" "volume" "+5%"; }
+  XF86AudioLowerVolume { spawn "kov" "msg" "volume" "-5%"; }
+  XF86AudioMute repeat=false { spawn "kov" "msg" "volume" "mute"; }
+  XF86MonBrightnessUp { spawn "kov" "msg" "brightness" "+5%"; }
+  XF86MonBrightnessDown { spawn "kov" "msg" "brightness" "-5%"; }
 
-  // Audio & Brightness
-  XF86AudioRaiseVolume { spawn-sh "noctalia msg volume-up"; }
-  XF86AudioLowerVolume { spawn-sh "noctalia msg volume-down"; }
-  XF86AudioMute { spawn-sh "noctalia msg volume-mute"; }
-  XF86MonBrightnessUp { spawn-sh "noctalia msg brightness-up"; }
-  XF86MonBrightnessDown { spawn-sh "noctalia msg brightness-down"; }
-
-  // Launcher cmds
-  Mod+R hotkey-overlay-title="Application Launcher" repeat=false {
-    spawn "vicinae" "toggle"
-  }
-  Mod+Alt+V hotkey-overlay-title="Clipboard Manager" {
-    spawn "vicinae" "vicinae://launch/clipboard/history"
-  }
-
-  // Music
-  Mod+Alt+N hotkey-overlay-title="Music Player: Next" { spawn-sh "noctalia msg media next"; }
-  XF86AudioNext hotkey-overlay-title="Music Player: Next" { spawn-sh "noctalia msg media next"; }
-  Mod+Alt+M hotkey-overlay-title="Music Player: Previous" { spawn-sh "noctalia msg media previous"; }
-  XF86AudioPrev hotkey-overlay-title="Music Player: Previous" { spawn-sh "noctalia msg media previous"; }
-  XF86AudioPlay hotkey-overlay-title="Music Player: Play/pause" { spawn-sh "noctalia msg media toggle"; }
-
-  // Lock - Zzz
-  Mod+Shift+Z hotkey-overlay-title="Lock Screen" { spawn-sh "noctalia msg session lock"; }
+  Mod+Alt+N hotkey-overlay-title="Music Player: Next" repeat=false { spawn "kov" "msg" "media" "next"; }
+  XF86AudioNext hotkey-overlay-title="Music Player: Next" repeat=false { spawn "kov" "msg" "media" "next"; }
+  Mod+Alt+M hotkey-overlay-title="Music Player: Previous" repeat=false { spawn "kov" "msg" "media" "previous"; }
+  XF86AudioPrev hotkey-overlay-title="Music Player: Previous" repeat=false { spawn "kov" "msg" "media" "previous"; }
+  XF86AudioPlay hotkey-overlay-title="Music Player: Play/pause" repeat=false { spawn "kov" "msg" "media" "toggle"; }
+  Mod+Shift+Z hotkey-overlay-title="Lock Screen" repeat=false { spawn "kov" "msg" "lock"; }
 
   // Utilities
   Mod+Shift+A { spawn-sh "hyprpicker -al"; }
@@ -644,4 +627,3 @@ binds {
   // Mod+A { set-dynamic-cast-window; }
   // Mod+Ctrl+A { clear-dynamic-cast-target; }
 }
-
