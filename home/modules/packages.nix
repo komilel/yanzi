@@ -74,7 +74,6 @@ in {
       spotifyWayland
       remmina
       moonlight-qt
-      wechat
       gnome-sound-recorder
       anki-bin
       chatgpt
@@ -89,7 +88,7 @@ in {
       hyprpicker
       wev
       btop
-      nvtopPackages.amd
+      nvtop
       rocmPackages.rocm-smi
       fastfetch
       mpvpaper
