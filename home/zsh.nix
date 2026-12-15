@@ -10,9 +10,9 @@
     shellAliases = let
       flakeDir = "~/yanzi";
     in {
-      rbd = "sudo nixos-rebuild switch --flake ${flakeDir}";
-      rbdt = "sudo nixos-rebuild test --flake ${flakeDir}";
-      rbdb = "sudo nixos-rebuild boot --flake ${flakeDir}";
+      rbd = "nixos-rebuild switch --flake ${flakeDir} --sudo";
+      rbdt = "nixos-rebuild test --flake ${flakeDir} --sudo";
+      rbdb = "nixos-rebuild boot --flake ${flakeDir} --sudo";
 
       c = "clear";
       sn = "shutdown now";
