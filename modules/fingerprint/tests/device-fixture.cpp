@@ -1,4 +1,5 @@
 // Exercise the real D-Bus Device/verification classes without a USB sensor.
+#include <fcntl.h>
 #include <jinx/libevent.hpp>
 #include "drv_fpc/fpc9201.cpp"
 
@@ -24,7 +25,60 @@ public:
     }
 };
 
-int main() {
+class FakePresence : public jinx::AsyncRoutine {
+    jinx::Queue<std::queue<fpc9201::FPCEvent>>* images{};
+    jinx::TaskPtr device{};
+    jinx::posix::AsyncIOPosix<jinx::libevent::EventEngineLibevent>::Read read{};
+    jinx::Queue<std::queue<fpc9201::FPCEvent>>::Put put{};
+    fpcbio::FPCAllocator* allocator{};
+    char command{};
+
+public:
+    auto& operator()(jinx::Queue<std::queue<fpc9201::FPCEvent>>* image_queue,
+                     const jinx::TaskPtr& device_task, fpcbio::FPCAllocator* image_allocator) {
+        images = image_queue;
+        device = device_task;
+        allocator = image_allocator;
+        async_start(&FakePresence::wait);
+        return *this;
+    }
+
+    jinx::Async wait() {
+        return *this / read(STDIN_FILENO, jinx::SliceMutable{&command, 1}) / &FakePresence::dispatch;
+    }
+
+    jinx::Async dispatch() {
+        using fpc9201::FPCEvent;
+        if (read.get_result() == 0) {
+            return async_return();
+        }
+        if (command == 'x') {
+            async_cancel(device) >> JINX_IGNORE_RESULT;
+            return async_return();
+        }
+        if (command == 'd') {
+            return *this / put(images, FPCEvent{FPCEvent::FPP_FingerDown, {}, {}}) / &FakePresence::wait;
+        }
+        if (command != 'i') {
+            throw std::runtime_error("Unexpected fake presence command");
+        }
+
+        // The real image path expects a 12-byte header followed by one frame.
+        // A blank synthetic scan with empty storage triggers the normal retry.
+        FPCEvent image{FPCEvent::FPP_Image, {}, {}};
+        for (size_t left = 12 + SENSOR_WIDTH * SENSOR_HEIGHT; left != 0;) {
+            auto buffer = allocator->allocate(fpcbio::FPCBufferConfig{});
+            const auto bytes = std::min(left, buffer->capacity());
+            std::memset(buffer->slice_for_producer().data(), 0, bytes);
+            buffer->commit(bytes).abort_on(jinx::Failed_, "fixture buffer overflow");
+            image._buffers.emplace_back(std::move(buffer));
+            left -= bytes;
+        }
+        return *this / put(images, std::move(image)) / &FakePresence::wait;
+    }
+};
+
+int main(int argc, char** argv) {
     using namespace jinx;
     using namespace jinx::dbus;
     using namespace jinx::usb;
@@ -41,6 +95,8 @@ int main() {
         &error);
     if (dbus_error_is_set(&error)) return 1;
 
+    posix::MemoryProvider memory{};
+    fpcbio::FPCAllocator allocator{memory};
     libevent::EventEngineLibevent engine{false};
     Loop loop{&engine};
     AsyncDBus bus{engine, connection};
@@ -51,7 +107,11 @@ int main() {
     Queue<std::queue<fpc9201::FPCEvent>> events{0}, images{0};
     manager.start();
     loop.task_new<IdleSensor>(&events);
-    loop.task_new<fpc9201::WorkerDevice>(
+    auto device = loop.task_new<fpc9201::WorkerDevice>(
         &events, &images, &manager, &storage, "fixture");
+    if (argc == 2 && std::string(argv[1]) == "--fake-presence") {
+        if (fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK) == -1) return 1;
+        loop.task_new<FakePresence>(&images, device, &allocator);
+    }
     loop.run();
 }

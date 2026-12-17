@@ -1,0 +1,187 @@
+--- a/src/drv_fpc/fpc9201.cpp
++++ b/src/drv_fpc/fpc9201.cpp
+@@ -115,10 +115,64 @@
+     return img;
+ }
+ 
++static constexpr const char* device_interface = "net.reactivated.Fprint.Device";
++
+ struct DeviceState
+ {
+     bool _finger_present{};
+     bool _finger_needed{};
++
++    void set_finger_state(DBusConnection* connection, const std::string& path,
++                          bool needed, bool present) noexcept {
++        const bool needed_changed = _finger_needed != needed;
++        const bool present_changed = _finger_present != present;
++        if (not needed_changed and not present_changed) {
++            return;
++        }
++        _finger_needed = needed;
++        _finger_present = present;
++
++        AsyncDBusMessage signal{
++            dbus_message_new_signal(path.c_str(), DBUS_INTERFACE_PROPERTIES, "PropertiesChanged")
++        };
++        if (signal == nullptr) {
++            return;
++        }
++        DBusMessageIter args{};
++        DBusMessageIter changed = DBUS_MESSAGE_ITER_INIT_CLOSED;
++        DBusMessageIter invalidated = DBUS_MESSAGE_ITER_INIT_CLOSED;
++        dbus_message_iter_init_append(signal, &args);
++        if (dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &device_interface)
++            and dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &changed)
++            and (not needed_changed or append_boolean_property(&changed, "finger-needed", needed))
++            and (not present_changed or append_boolean_property(&changed, "finger-present", present))
++            and dbus_message_iter_close_container(&args, &changed)
++            and dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "s", &invalidated)
++            and dbus_message_iter_close_container(&args, &invalidated)) {
++            // Queue synchronously with the transition, without yielding to a stop or release.
++            dbus_connection_send(connection, signal, nullptr);
++        } else {
++            dbus_message_iter_abandon_container_if_open(&args, &invalidated);
++            dbus_message_iter_abandon_container_if_open(&args, &changed);
++        }
++    }
++
++private:
++    static bool append_boolean_property(DBusMessageIter* changed, const char* name, dbus_bool_t value) {
++        DBusMessageIter entry = DBUS_MESSAGE_ITER_INIT_CLOSED;
++        DBusMessageIter variant = DBUS_MESSAGE_ITER_INIT_CLOSED;
++        if (dbus_message_iter_open_container(changed, DBUS_TYPE_DICT_ENTRY, nullptr, &entry)
++            and dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &name)
++            and dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "b", &variant)
++            and dbus_message_iter_append_basic(&variant, DBUS_TYPE_BOOLEAN, &value)
++            and dbus_message_iter_close_container(&entry, &variant)
++            and dbus_message_iter_close_container(changed, &entry)) {
++            return true;
++        }
++        dbus_message_iter_abandon_container_if_open(&entry, &variant);
++        dbus_message_iter_abandon_container_if_open(changed, &entry);
++        return false;
++    }
+ };
+ 
+ // class WorkerUI : public DBusObject
+@@ -214,9 +268,12 @@
+         return state;
+     }
+ 
++    void set_finger_state(bool needed, bool present) {
++        _device_state->set_finger_state(_manager->get_dbus().get_connection(), _dbus_path, needed, present);
++    }
++
+     Async enroll() {
+-        _device_state->_finger_needed = true;
+-        _device_state->_finger_present = false;
++        set_finger_state(true, false);
+         _image_queue->reset();
+         return *this / _put_event(_event_queue, FPCEvent{FPCEvent::FPP_StartSensor, {}, {}}) / &WorkerEnrollVerify::wait_image;
+     }
+@@ -228,14 +285,12 @@
+     Async parse_image() { // NOLINT
+         auto& event = _get_image.get_result();
+         if (event._type == FPCEvent::FPP_FingerDown) {
+-            _device_state->_finger_present = true;
+-            
++            set_finger_state(true, true);
++
+         } else if (event._type == FPCEvent::FPP_Image) {
+-            // The image has been captured, so the finger is no longer being
+-            // read. The hardware gives us no FingerUp event, so _finger_present
+-            // would otherwise latch true forever after the first press and the
+-            // D-Bus property would always report a finger on the sensor.
+-            _device_state->_finger_present = false;
++            // The hardware does not reliably report finger-up; capture ends
++            // the observed press, even if another scan is still needed.
++            set_finger_state(true, false);
+             std::vector<unsigned char> pixels{};
+             pixels.reserve(10000);
+             size_t skip = 12;
+@@ -332,14 +387,14 @@
+             return send_signal("enroll-completed", TRUE);
+ 
+         } else if (event._type == FPCEvent::FPP_EnrollVerifyStop) {
+-            return *this / _put_event(_event_queue, FPCEvent{FPCEvent::FPP_StopSensor, {}, {}}) / &WorkerEnrollVerify::async_return;
++            return stop();
+         }
+         return wait_image();
+     }
+ 
+     Async send_signal(const char* status, dbus_bool_t async_return) {
+         AsyncDBusMessage signal{
+-            dbus_message_new_signal(_dbus_path.c_str(), "net.reactivated.Fprint.Device", _verify ? "VerifyStatus" : "EnrollStatus")
++            dbus_message_new_signal(_dbus_path.c_str(), device_interface, _verify ? "VerifyStatus" : "EnrollStatus")
+         };
+         DBusMessageIter iter{};
+         dbus_message_iter_init_append(signal, &iter);
+@@ -351,6 +406,7 @@
+     }
+ 
+     Async stop() {
++        set_finger_state(false, false);
+         return *this / _put_event(_event_queue, FPCEvent{FPCEvent::FPP_StopSensor, {}, {}}) / &WorkerEnrollVerify::async_return;
+     }
+ };
+@@ -722,7 +778,7 @@
+         _dbus_path = manager->register_device();
+ 
+         add_node(_dbus_path, [&](AsyncDBusNode& node){
+-            node.add_interface("net.reactivated.Fprint.Device", [&](AsyncDBusInterface& iface){
++            node.add_interface(device_interface, [&](AsyncDBusInterface& iface){
+                 iface.add_method("ListEnrolledFingers", "s", "as", &WorkerDevice::list_enrolled_fingers);
+                 iface.add_method("DeleteEnrolledFingers", "s", "", &WorkerDevice::delete_enrolled_fingers);
+                 iface.add_method("DeleteEnrolledFingers2", "", "", &WorkerDevice::delete_enrolled_fingers2);
+@@ -755,8 +811,6 @@
+         _device_name = device_id;
+         _scan_type = "press";
+         _num_enroll_stages = 10;
+-        _device_state._finger_present = false;
+-        _device_state._finger_needed = true;
+ 
+         // _enroll_task = manager->task_new<WorkerEnroll>(
+         //     manager->get_dbus().get_connection(), 
+@@ -772,11 +826,12 @@
+ protected:
+ 
+     void async_finalize() noexcept override {
+-        _manager->unregister_device(_dbus_path);
+         if (_enroll_verify_task != nullptr) {
+             async_cancel(_enroll_verify_task) >> JINX_IGNORE_RESULT;
+             _enroll_verify_task.reset();
+         }
++        _device_state.set_finger_state(_connection, _dbus_path, false, false);
++        _manager->unregister_device(_dbus_path);
+         if (_name_owner_chaged_task != nullptr) {
+             _name_owner_chaged_task->resume({}) >> JINX_IGNORE_RESULT;
+             _name_owner_chaged_task.reset();
+@@ -1207,8 +1262,7 @@
+             _enroll_verify_task.reset();
+         }
+         _image_queue->reset();
+-        _device_state._finger_needed = false;
+-        _device_state._finger_present = false;
++        _device_state.set_finger_state(_connection, _dbus_path, false, false);
+     }
+ 
+     Async stop_sensor() {
+@@ -1309,7 +1363,7 @@
+         AsyncDBusMessage finger_signal{
+             dbus_message_new_signal(
+                 _dbus_path.c_str(),
+-                "net.reactivated.Fprint.Device",
++                device_interface,
+                 "VerifyFingerSelected")
+         };
+         if (finger_signal == nullptr) {
+@@ -1343,8 +1397,6 @@
+         return stop_sensor();
+     }
+ 
+-    // TODO signal PropertiesChanged
+-
+     Async handle_get_property() override {
+         auto& msg = get_message();
+         AsyncDBusMessage reply{};

@@ -7,13 +7,14 @@
   libusb1,
   libevent,
   dbus,
+  glib,
   openssl,
   opencv,
   python3,
 }: let
   # These revisions are the gitlinks in the pinned fingerprint-ocv tree.
   # Fetch only the three required submodules, not the unused vcpkg tree.
-  testPython = python3.withPackages (ps: [ps.dbus-python]);
+  testPython = python3.withPackages (ps: [ps.dbus-python ps.pygobject3]);
   dependencies = {
     jinx = fetchFromGitHub {
       owner = "Kiwironic";
@@ -49,6 +50,7 @@ in
     patches = [
       ./patches/manager-without-sensor.patch
       ./patches/verification-lifecycle.patch
+      ./patches/finger-presence.patch
     ];
 
     postPatch =
@@ -81,6 +83,9 @@ in
         -- python3 ${./tests/dbus-smoke.py} "$PWD/src/fingerprint-ocv"
       dbus-run-session --config-file=${dbus}/share/dbus-1/session.conf \
         -- python3 ${./tests/device-lifecycle.py} "$PWD/src/fingerprint-ocv-device-fixture"
+      GI_TYPELIB_PATH=${lib.getLib glib}/lib/girepository-1.0 \
+        dbus-run-session --config-file=${dbus}/share/dbus-1/session.conf \
+        -- python3 ${./tests/device-presence.py} "$PWD/src/fingerprint-ocv-device-fixture"
       runHook postCheck
     '';
 
