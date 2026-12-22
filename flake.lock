@@ -151,11 +151,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797262539,
-        "narHash": "sha256-SAfyRflJx5lVtTQz8JKbipPCqbEkcTGD+ean0mVfLbU=",
+        "lastModified": 1797491970,
+        "narHash": "sha256-75lBXmUbfJ5m89yi97b4468lovuuVJ7zpUQ5mnqm0GY=",
         "ref": "main",
-        "rev": "c337f0f74c101bb19cf99d4811ff2c60fa871f06",
-        "revCount": 31,
+        "rev": "d7ae4fb63e467e1e908ae4f3b0328555b2e46f8e",
+        "revCount": 49,
         "type": "git",
         "url": "file:///home/komi/Projs/kov"
       },
