@@ -9,13 +9,15 @@
   wallpaper = pkgs.runCommand "yanzi-kov-wallpaper.png" {} ''
     cp ${pkgs.nixos-artwork.wallpapers.nineish-dark-gray.gnomeFilePath} "$out"
   '';
-  privateConfig = "${config.home.homeDirectory}/yanzi/home/modules/niri/private.kdl";
+  configDir = "${config.home.homeDirectory}/yanzi/home/modules/niri";
 in {
-  # Pin the public config to this generation; the optional private include stays outside the store.
-  xdg.configFile."niri".source = pkgs.writeTextDir "config.kdl" (builtins.replaceStrings
-    ["@kov-private@" "@kov-glass@" "@kov-session@" "@kov-wallpaper@"]
-    (map builtins.toJSON [privateConfig "${kov}/share/kov/niri-glass.kdl" "${kov}/bin/kov-session" wallpaper])
-    (builtins.readFile ./niri/config.kdl));
+  # Pin generation-specific Kov paths, but let niri watch the editable settings in place.
+  xdg.configFile."niri".source = pkgs.writeTextDir "config.kdl" ''
+    include optional=true ${builtins.toJSON "${configDir}/private.kdl"}
+    include "${kov}/share/kov/niri-glass.kdl"
+    spawn-at-startup "${kov}/bin/kov-session" "--polkit" "--clipboard" "--lock" "--idle" "--wallpaper" "${wallpaper}"
+    include ${builtins.toJSON "${configDir}/config.kdl"}
+  '';
 
   # Keep the existing Noctalia preferences available for rollback.
   xdg.configFile."noctalia/config.toml".text = ''

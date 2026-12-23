@@ -1,6 +1,4 @@
-// Filled by home/modules/niri.nix. The private file stays outside the store.
-include optional=true @kov-private@
-include @kov-glass@
+// Included directly from the checkout by home/modules/niri.nix for hot reload.
 
 // Colors from wallust
 // include "/home/komi/.cache/wallust/colors-niri.kdl"
@@ -249,8 +247,6 @@ layout {
 
 // Autolaunch
 spawn-sh-at-startup "gnome-keyring-daemon --start --components=secrets"
-
-spawn-at-startup @kov-session@ "--polkit" "--clipboard" "--lock" "--idle" "--wallpaper" @kov-wallpaper@
 
 // Input method daemon (fcitx5). Started here because niri, being a
 // standalone compositor, does not run the XDG autostart entries on its own.
