@@ -8,7 +8,6 @@
   imports = [
     ./packages.nix
     ./weylus.nix
-    ./niri.nix
     ./gtk.nix
     ./zoxide.nix
     ./oh-my-posh/oh-my-posh.nix

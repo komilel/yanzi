@@ -1,30 +1,18 @@
+# Redmi Book Pro 14 2022 (Ryzen, Radeon 680M).
 {
-  config,
   inputs,
-  kov,
-  lib,
-  pkgs,
   system,
   ...
 }: {
   imports = [
+    ../common.nix
     ./hardware.nix
     ./kov-login.nix
-    ./secrets.nix
-    ../../modules/nixos
     ../../modules/fingerprint
-    ../../nvim/configuration.nix
-    ../../profiles/school.nix
+    ../../modules/nixos/niri.nix
   ];
 
   networking.hostName = "Niko";
-
-  # logind owns lid-triggered suspend; do not suspend when docked.
-  services.logind.settings.Login = {
-    HandleLidSwitch = "suspend";
-    HandleLidSwitchExternalPower = "suspend";
-    HandleLidSwitchDocked = "ignore";
-  };
 
   services.fingerprint-ocv = {
     enable = true;
@@ -40,78 +28,10 @@
     })
   ];
 
-  time.timeZone = "Asia/Singapore";
-
-  i18n.defaultLocale = "en_US.UTF-8";
-
-  users.users.komi = {
-    isNormalUser = true;
-    shell = pkgs.zsh;
-    extraGroups = ["wheel" "adbusers" "scanner" "lp" "docker" "networkmanager" "shluz"];
-  };
-
-  programs.zsh.enable = true;
-
-  environment.systemPackages = with pkgs;
-    [
-      # Base system and administration
-      vim
-      wget
-      bluez
-      bluez-tools
-      busybox
-      pulseaudio
-      powertop
-      hplipWithPlugin
-      inetutils
-      samba
-      cifs-utils
-      exfatprogs
-      pciutils
-      wireguard-tools
-
-      # Session infrastructure
-      xwayland-satellite
-      labwc
-      adwaita-icon-theme
-
-      # System-wide dictionaries
-      hyphen
-      hyphenDicts.ru_RU
-      hunspell
-      hunspellDicts.ru_RU
-
-      # Flakes
-      kov
-      inputs.kilex.packages.${system}.default
-    ]
-    ++
-    # Import all scripts from a directory and
-    # Add them as packages
-    map (scr: import scr {inherit pkgs config;}) (pkgs.lib.filesystem.listFilesRecursive ../../scripts);
-
-  environment.sessionVariables = {
-    NIXOS_OZONE_WL = "1";
-    XDG_CURRENT_DESKTOP = "niri";
-    XDG_SESSION_TYPE = "wayland";
-    XDG_SESSION_DESKTOP = "niri";
-    EDITOR = "nvim";
-    DICPATH = "/run/current-system/sw/share/hunspell:/run/current-system/sw/share/hyphen";
-
-    # Proxy envvars
-    HTTP_PROXY = "http://127.0.0.1:10809";
-    HTTPS_PROXY = "http://127.0.0.1:10809";
-    NO_PROXY = "127.0.0.1,localhost,osds.digital,open.bigmodel.cn";
-    http_proxy = "http://127.0.0.1:10809";
-    https_proxy = "http://127.0.0.1:10809";
-    no_proxy = "127.0.0.1,localhost,osds.digital,open.bigmodel.cn";
-  };
-
-  environment.pathsToLink = [
-    "/share/hunspell"
-    "/share/myspell"
-    "/share/hyphen"
-  ];
+  # Wi-Fi: Realtek RTL8852BE.
+  boot.extraModprobeConfig = ''
+    options rtw89_core disable_ps_mode=Y
+  '';
 
   # This option defines the first version of NixOS you have installed on this particular machine,
   # and is used to maintain compatibility with application data (e.g. databases) created on older NixOS versions.

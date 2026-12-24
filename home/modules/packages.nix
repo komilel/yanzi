@@ -129,7 +129,6 @@ in {
       wev
       btop
       nvtop
-      rocmPackages.rocm-smi
       fastfetch
       mpvpaper
 

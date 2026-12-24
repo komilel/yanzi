@@ -56,6 +56,31 @@
   } @ inputs: let
     system = "x86_64-linux";
     kov = inputs.kov.packages.${system}.default;
+
+    # hosts/<name>/default.nix is the system, hosts/<name>/home.nix the user's.
+    mkHost = host:
+      nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {inherit self inputs system kov;};
+        modules = [
+          nvf.nixosModules.default
+          inputs.shluz.nixosModules.default
+
+          sops-nix.nixosModules.sops
+
+          (./hosts + "/${host}")
+
+          inputs.kilex.nixosModules.default
+
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.extraSpecialArgs = {inherit inputs system kov;};
+            home-manager.users.komi = ./hosts + "/${host}/home.nix";
+          }
+        ];
+      };
   in {
     packages.${system} = {
       fingerprint-ocv = nixpkgs.legacyPackages.${system}.callPackage ./modules/fingerprint/package.nix {};
@@ -78,27 +103,8 @@
       };
     };
 
-    nixosConfigurations.Niko = nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs = {inherit self inputs system kov;};
-      modules = [
-        nvf.nixosModules.default
-        inputs.shluz.nixosModules.default
-
-        sops-nix.nixosModules.sops
-
-        ./hosts/niko
-
-        inputs.kilex.nixosModules.default
-
-        home-manager.nixosModules.home-manager
-        {
-          home-manager.useGlobalPkgs = true;
-          home-manager.useUserPackages = true;
-          home-manager.extraSpecialArgs = {inherit inputs system kov;};
-          home-manager.users.komi = ./home/home.nix;
-        }
-      ];
+    nixosConfigurations = {
+      Niko = mkHost "niko";
     };
   };
 }

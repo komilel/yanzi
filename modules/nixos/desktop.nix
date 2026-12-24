@@ -48,13 +48,6 @@
     tumbler.enable = true;
   };
 
-  # niri 26.04's native screencasts are DMA-BUF only. WeMeet needs SHM.
-  # This routes ScreenCast for all niri apps; keep niri's other portal defaults.
-  xdg.portal = {
-    extraPortals = [pkgs.xdg-desktop-portal-hyprland];
-    config.niri."org.freedesktop.impl.portal.ScreenCast" = "hyprland";
-  };
-
   security.polkit.enable = true;
 
   hardware = {
@@ -116,7 +109,6 @@
           '';
       });
     };
-    niri.enable = true;
     seahorse.enable = true;
 
     steam = {
