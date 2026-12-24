@@ -80,6 +80,13 @@ in {
     end)
 
     require(dir .. "/config.lua")
+
+    -- Kov's own rules, such as the blur behind its glass surfaces. Kov
+    -- releases without Hyprland support do not have the file.
+    if exists("${kov}/share/kov/hyprland.lua") then
+        dofile("${kov}/share/kov/hyprland.lua").setup()
+    end
+
     if exists(dir .. "/private.lua") then
         require(dir .. "/private.lua")
     end

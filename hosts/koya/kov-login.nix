@@ -17,7 +17,8 @@
         scale 2
       }
     '';
-    # A login shell sets up the environment, as niri-session does.
+    # A login shell sets up the environment, as niri-session does. uwsm ends
+    # the whole session when this command stops.
     command = toString (pkgs.writeShellScript "hyprland-session" ''
       exec ${lib.getExe config.users.users.komi.shell} -lc \
         'exec uwsm start -e -D Hyprland hyprland.desktop'

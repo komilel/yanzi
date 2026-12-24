@@ -139,12 +139,6 @@ hl.window_rule({ match = { class = "org\\.gnome\\.World\\.Secrets" }, no_screen_
 
 hl.window_rule({ match = { class = "yanzi-keys" }, float = true, size = "900 700", center = true })
 
--- Kov's glass surfaces, as in its share/kov/niri-glass.kdl. ignore_alpha keeps
--- the blur inside their rounded corners.
-for _, name in ipairs({ "bar-blur", "launcher-glass", "polkit-glass", "toast-glass" }) do
-    hl.layer_rule({ match = { namespace = "kov-" .. name }, blur = true, xray = false, ignore_alpha = 0.1 })
-end
-
 ---- Keys --------------------------------------------------------------------------
 
 local held = { repeating = true }

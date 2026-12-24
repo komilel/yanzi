@@ -1,7 +1,8 @@
 # Koya: Xiaomi Book Pro 14 2026
 
-Not yet tried on the laptop itself. The configuration was built and booted in a
-VM; everything under "First checks" needs the real hardware.
+Not yet tried on the laptop itself. The full system was booted in a VM, and these
+install steps were rehearsed there with a small one. "First checks" needs the
+laptop.
 
 ## Before installing (on Niko)
 
@@ -12,13 +13,14 @@ checkout, and no secrets.
    `i8042.nopnp=1 i8042.dumbkbd=1 xe.enable_psr=0`, or use a USB keyboard.
    Turn Secure Boot off (the firmware wants a UEFI password set first).
 2. Partition. **This erases the disk**; check its name with `lsblk`.
-   Make a 1 GiB EFI partition and one for the rest, then:
+   A 1 GiB EFI partition, and the rest for the system:
 
    ```sh
+   sgdisk -o -n1:0:+1G -t1:ef00 -n2:0:0 /dev/nvme0n1
    mkfs.vfat -F32 -n KOYA-BOOT /dev/nvme0n1p1
    mkfs.ext4 -L koya /dev/nvme0n1p2
    mount /dev/disk/by-label/koya /mnt
-   mount --mkdir /dev/disk/by-label/KOYA-BOOT /mnt/boot
+   mount --mkdir -o umask=0077 /dev/disk/by-label/KOYA-BOOT /mnt/boot
    ```
 3. Give Koya its own secrets key. Without it `/run/zed-ca` is missing and every
    TLS client fails, as `SSL_CERT_FILE` points there.
@@ -29,7 +31,8 @@ checkout, and no secrets.
    chmod 600 /mnt/var/lib/sops-nix/key.txt
    ```
 
-   On Niko add the printed public key to `.sops.yaml`, run
+   A recent age prints a public key of about 2000 characters; that is fine.
+   On Niko add it to `.sops.yaml`, run
    `sops updatekeys secrets/secrets.yaml` and commit.
 
 ## Install
