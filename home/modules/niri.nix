@@ -4,11 +4,7 @@
   pkgs,
   ...
 }: let
-  # Use a regular file: vppr reports the canonical path, which kov-session
-  # compares to the startup argument. nixos-artwork exposes a symlink.
-  wallpaper = pkgs.runCommand "yanzi-kov-wallpaper.png" {} ''
-    cp ${pkgs.nixos-artwork.wallpapers.nineish-dark-gray.gnomeFilePath} "$out"
-  '';
+  wallpaper = import ./kov-wallpaper.nix {inherit pkgs;};
   configDir = "${config.home.homeDirectory}/yanzi/home/modules/niri";
 in {
   # Pin generation-specific Kov paths, but let niri watch the editable settings in place.

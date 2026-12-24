@@ -6,7 +6,7 @@
     enable = true;
     user = "komi";
     # LiveWalls/evelyn at 1080p, the most vppr plays.
-    wallpaper = ./login.mp4;
+    wallpaper = ../login.mp4;
     # As in home/modules/niri/config.kdl.
     extraNiriConfig = ''
       output "eDP-1" {

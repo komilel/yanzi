@@ -105,6 +105,7 @@
 
     nixosConfigurations = {
       Niko = mkHost "niko";
+      Koya = mkHost "koya";
     };
   };
 }
