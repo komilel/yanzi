@@ -151,11 +151,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797715529,
-        "narHash": "sha256-l+y5pz3Rvm/c9wwgbbwpQPWwcbcFYeFP9tYRo/CeOOY=",
+        "lastModified": 1798124764,
+        "narHash": "sha256-OMuPILClEkRWWpB97mddwG4xA2welwgKkLaZBB7fCbY=",
         "ref": "main",
-        "rev": "db73ec57575c88fcbe992fbf2e1425e9900ff296",
-        "revCount": 78,
+        "rev": "efe525d025cbce8c8ba25dadf2bf27ab3f9bfba6",
+        "revCount": 91,
         "type": "git",
         "url": "file:///home/komi/Projs/kov"
       },
@@ -333,7 +333,6 @@
         "nvf": "nvf",
         "oglgl": "oglgl",
         "shluz": "shluz",
-        "silentSDDM": "silentSDDM",
         "sops-nix": "sops-nix",
         "zen-browser": "zen-browser"
       }
@@ -357,26 +356,6 @@
         "ref": "main",
         "type": "git",
         "url": "https://fjo.osds.digital/forgejo-admin/shluz-bin.git"
-      }
-    },
-    "silentSDDM": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797189133,
-        "narHash": "sha256-5vhyAbMpoBmaIejPlXJYcfsQq4PQutbad9qeMzSyRM0=",
-        "owner": "uiriansan",
-        "repo": "SilentSDDM",
-        "rev": "8ba4a082409a65465b7221903e91cd4205cceb9c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "uiriansan",
-        "repo": "SilentSDDM",
-        "type": "github"
       }
     },
     "sops-nix": {

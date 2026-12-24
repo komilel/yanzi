@@ -15,7 +15,8 @@ are checked against the actual claimant.
 ## Configuration
 
 `hosts/niko/default.nix` enables the driver, standard `fprintd-*` tools, and
-fingerprint authentication specifically for `sudo`, `sddm`, and `polkit-1`.
+fingerprint authentication specifically for `sudo` and `polkit-1`. Kov's login
+and lock screens talk to the reader over D-Bus instead.
 Noctalia lockscreen authentication is enabled in `home/modules/niri.nix` and
 uses the standard fingerprint D-Bus interface directly.
 
@@ -122,25 +123,21 @@ physical interaction again.
 Niko's explicit opt-in is:
 
 ```nix
-services.fingerprint-ocv.pamServices = ["sudo" "sddm" "polkit-1"];
+services.fingerprint-ocv.pamServices = ["sudo" "polkit-1"];
 ```
 
 | Surface | Integration / test |
 |---------|--------------------|
 | Noctalia lockscreen | Native D-Bus verification, `lockscreen.fingerprint = true`. Lock with Mod+Shift+Z, then touch the reader. Also test unlocking with your password. |
 | `sudo` | PAM. Run `sudo -k; sudo -v` to force a fresh challenge, then touch the reader. Repeat without touching it and confirm password fallback. |
-| SDDM graphical login | PAM. Save your work before logging out. Select komi, press Enter/click Login with the password field empty, then touch the reader. Alternatively, submit a valid password to skip the fingerprint wait. SilentSDDM does not start authentication until Login is triggered. |
+| Kov login screen | Native D-Bus verification, alongside the password. Log out, then touch the reader. Also test logging in with your password. |
 | Desktop authorization | PAM `polkit-1`; Noctalia renders the agent dialog. A fresh authorization challenge should offer the fingerprint prompt before password entry. |
 
 Only listed PAM services gain `pam_fprintd`. The fingerprint rule is
 **sufficient**, not required: password fallback stays intact. The timeout is
 10 seconds (`services.fingerprint-ocv.pamTimeout`), with at most three failed
 scans. PAM is serial: `sudo` and polkit may wait for that timeout before asking
-for a password. SDDM first checks the submitted password: success skips only the
-fingerprint rule, then executes the unchanged `login` substack, including keyring
-authentication. An empty/incorrect password still starts fingerprint verification
-with the bounded timeout. This preliminary check never grants authentication on
-its own. Noctalia's lockscreen handles the sensor separately, so its password
+for a password. Noctalia's lockscreen handles the sensor separately, so its password
 entry remains immediately usable.
 
 Keep the PAM `login` stack password-only. Noctalia uses that stack for typed
@@ -155,25 +152,17 @@ only one client can claim the reader at a time. Do not automate screen locking
 or log out while work is unsaved. Test a complete suspend/resume cycle while
 locked: the service should stop before sleep and restart after waking, and the
 lockscreen should recognize the finger again without first unlocking by password.
-Also test password unlock followed by another fingerprint lock/unlock, and repeat
-SDDM login with both an empty field and a valid password. If anything fails, use
+Also test password unlock followed by another fingerprint lock/unlock. If anything fails, use
 your password and inspect `journalctl -u fprintd -b` and
 `journalctl -u systemd-suspend -b`. General USB hot-unplug handling remains an
 upstream limitation; the sleep hook is a targeted workaround, not a full driver
 hotplug repair.
 
 Fingerprint authentication does not provide the login password to unlock GNOME
-Keyring or decrypt disks. A fingerprint-only SDDM login may therefore leave
-Keyring asking for its password separately. SSH private-key prompts require that
+Keyring or decrypt disks. Kov's login screen never passes the password
+on either, so Keyring asks for its password separately after every login. SSH private-key prompts require that
 key's passphrase, which may differ from the account password; storing it in the
-keyring still requires unlocking the keyring after a fingerprint-only login.
-
-Observed on Niko: Noctalia password/fingerprint unlock, suspend recovery, sudo,
-and SDDM's password fast path work. SDDM fingerprint authentication succeeds, but
-the subsequent Niri session has twice shown a black screen with
-`DRM: Page flip commit failed (Invalid argument)`. The graphics/session handoff
-needs separate testing; fingerprint-only SDDM login is not yet considered reliable.
-Do not re-enroll or lower matching thresholds to work around that rendering error.
+keyring still requires unlocking the keyring after login.
 
 ## Validation and limitations
 
@@ -188,10 +177,8 @@ The package runs hardware-free tests during every build:
   a pending scan, repeated stop/start, claimant isolation and client disconnects.
   This test reproduces the observed queue crash when the local fix is removed.
 
-The separate `fingerprint-pam` flake check runs the evaluated SDDM controls through
-libpam with mock factors and private configuration files. It checks the password
-fast path, fingerprint success, password fallback, failed authentication and
-account-policy rejection, without using real passwords or changing `/etc/pam.d`.
+The separate `fingerprint-pam` flake check evaluates the PAM stacks: fingerprints
+only in the opted-in services, always with a password fallback.
 
 These checks do **not** prove hardware reliability or the false-accept rate.
 Physical enrollment, negative verification and suspend/resume must be tested.

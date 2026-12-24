@@ -134,39 +134,10 @@ in {
     services.fprintd.package = fprintdCompat;
     security.pam.services = lib.genAttrs cfg.pamServices (name: {
       fprintAuth = true;
-      rules.auth =
-        {
-          fprintd =
-            {
-              settings = {
-                timeout = cfg.pamTimeout;
-                max-tries = 3;
-              };
-            }
-            # SDDM delegates to "login", which must stay password-only for
-            # Noctalia. Fingerprints belong in the SDDM stack itself.
-            // lib.optionalAttrs (name == "sddm" && !config.security.pam.services.sddm.useDefaultRules) {
-              order = config.security.pam.services.sddm.rules.auth.login.order - 10;
-              control = "sufficient";
-              modulePath = "${fprintdCompat}/lib/security/pam_fprintd.so";
-            };
-        }
-        // lib.optionalAttrs (name == "sddm" && !config.security.pam.services.sddm.useDefaultRules) {
-          # SDDM already has the submitted password in its PAM conversation.
-          # A valid password skips ONLY the fingerprint rule, then runs the
-          # unchanged login substack (including keyring/password checks).
-          # Empty/incorrect passwords still reach bounded fingerprint auth.
-          unix-before-fprintd = {
-            order = config.security.pam.services.sddm.rules.auth.login.order - 20;
-            control = "[success=1 default=ignore]";
-            modulePath = config.security.pam.pam_unixModulePath;
-            settings = {
-              try_first_pass = true;
-              nodelay = true;
-              nullok = config.security.pam.services.sddm.allowNullPassword;
-            };
-          };
-        };
+      rules.auth.fprintd.settings = {
+        timeout = cfg.pamTimeout;
+        max-tries = 3;
+      };
     });
 
     environment.systemPackages = [cfg.package fprintdCompat];

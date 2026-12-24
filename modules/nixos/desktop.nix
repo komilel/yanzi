@@ -1,8 +1,4 @@
-{
-  pkgs,
-  sddmTheme,
-  ...
-}: {
+{pkgs, ...}: {
   fonts = {
     packages = with pkgs; [
       nerd-fonts.droid-sans-mono
@@ -35,18 +31,6 @@
   };
 
   services = {
-    displayManager.sddm = {
-      package = pkgs.kdePackages.sddm;
-      enable = true;
-      wayland.enable = true;
-      theme = sddmTheme.pname;
-      extraPackages = sddmTheme.propagatedBuildInputs;
-      settings.General = {
-        GreeterEnvironment = "QML2_IMPORT_PATH=${sddmTheme}/share/sddm/themes/${sddmTheme.pname}/components/,QT_IM_MODULE=qtvirtualkeyboard";
-        InputMethod = "qtvirtualkeyboard";
-      };
-    };
-
     gvfs.enable = true;
     libinput.enable = true;
 

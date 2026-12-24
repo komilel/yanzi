@@ -6,15 +6,10 @@
   pkgs,
   system,
   ...
-}: let
-  sddmTheme = inputs.silentSDDM.packages.${system}.default.override {
-    theme = "rei";
-  };
-in {
-  _module.args = {inherit sddmTheme;};
-
+}: {
   imports = [
     ./hardware.nix
+    ./kov-login.nix
     ./secrets.nix
     ../../modules/nixos
     ../../modules/fingerprint
@@ -33,9 +28,9 @@ in {
 
   services.fingerprint-ocv = {
     enable = true;
-    # Kov verifies lockscreen fingerprints directly over D-Bus. Keep the
+    # Kov verifies login and lockscreen fingerprints directly over D-Bus. Keep the
     # password-only "login" stack and opt in only these local PAM consumers.
-    pamServices = ["sudo" "sddm" "polkit-1"];
+    pamServices = ["sudo" "polkit-1"];
   };
 
   # Temporary: linux-firmware 20260910 fails to load DMCUB on this Radeon 680M.
@@ -89,10 +84,6 @@ in {
       # Flakes
       kov
       inputs.kilex.packages.${system}.default
-
-      # SDDM theme and its intentionally retained development artifact
-      sddmTheme
-      sddmTheme.test
     ]
     ++
     # Import all scripts from a directory and
