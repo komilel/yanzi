@@ -327,13 +327,12 @@ window-rule {
 }
 
 window-rule {
-  match app-id=r#"telegram"#
+  match app-id=r#"(?i)telegram"#
   match app-id=r#"^org\.gnome\.World\.Secrets$"#
 
-  // block-out-from "screen-capture"
-
-  // Use this instead if you want them visible on third-party screenshot tools.
-  block-out-from "screencast"
+  // The Hyprland portal uses wlr-screencopy, like third-party screenshot tools.
+  // "screencast" alone would leave these windows visible when sharing a monitor.
+  block-out-from "screen-capture"
 }
 
 // Example: enable rounded corners for all windows.
