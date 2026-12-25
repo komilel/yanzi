@@ -17,11 +17,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    sops-nix = {
-      url = "github:Mic92/sops-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     nvf = {
       url = "github:NotAShelf/nvf";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -51,7 +46,6 @@
     nixpkgs,
     home-manager,
     nvf,
-    sops-nix,
     ...
   } @ inputs: let
     system = "x86_64-linux";
@@ -65,8 +59,6 @@
         modules = [
           nvf.nixosModules.default
           inputs.shluz.nixosModules.default
-
-          sops-nix.nixosModules.sops
 
           (./hosts + "/${host}")
 

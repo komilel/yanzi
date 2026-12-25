@@ -25,15 +25,7 @@ if [[ ! -S "$wayland_socket" ]]; then
   exit 1
 fi
 
-# Old containers do not have the newer /run/zed-ca mount. Preserve TLS verification.
-ca_bundle=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
-if [[ ! -r "$ca_bundle" ]]; then
-  if [[ "$ca_bundle" == /* && -r "/run/host$ca_bundle" ]]; then
-    ca_bundle="/run/host$ca_bundle"
-  else
-    ca_bundle=/etc/ssl/certs/ca-certificates.crt
-  fi
-fi
+ca_bundle=/etc/ssl/certs/ca-certificates.crt
 if [[ ! -r "$ca_bundle" ]]; then
   printf >&2 'No readable CA certificate bundle found inside Arch.\n'
   exit 1

@@ -33,8 +33,6 @@
     container_manager="docker"
     # Make Nix-backed Home Manager shell configuration available in containers.
     container_additional_volumes="/nix/store:/nix/store:ro /etc/profiles/per-user:/etc/profiles/per-user:ro /etc/static/profiles/per-user:/etc/static/profiles/per-user:ro"
-    # SSL_CERT_FILE points at this runtime CA bundle (see modules/nixos/secrets.nix).
-    container_additional_volumes="$container_additional_volumes /run/zed-ca:/run/zed-ca:ro"
   '';
 
   programs = {

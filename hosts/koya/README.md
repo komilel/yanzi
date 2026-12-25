@@ -6,8 +6,8 @@ laptop.
 
 ## Before installing (on Niko)
 
-The system must be built on Niko: a fresh install has no proxy, no kov or kilex
-checkout, and no secrets.
+The system must be built on Niko: a fresh install has no proxy and no kov or kilex
+checkout.
 
 1. Boot a NixOS USB stick on the laptop. In its boot menu press `e` and append
    `i8042.nopnp=1 i8042.dumbkbd=1 xe.enable_psr=0`, or use a USB keyboard.
@@ -22,18 +22,6 @@ checkout, and no secrets.
    mount /dev/disk/by-label/koya /mnt
    mount --mkdir -o umask=0077 /dev/disk/by-label/KOYA-BOOT /mnt/boot
    ```
-3. Give Koya its own secrets key. Without it `/run/zed-ca` is missing and every
-   TLS client fails, as `SSL_CERT_FILE` points there.
-
-   ```sh
-   mkdir -p /mnt/var/lib/sops-nix
-   nix-shell -p age --run 'age-keygen -o /mnt/var/lib/sops-nix/key.txt'
-   chmod 600 /mnt/var/lib/sops-nix/key.txt
-   ```
-
-   A recent age prints a public key of about 2000 characters; that is fine.
-   On Niko add it to `.sops.yaml`, run
-   `sops updatekeys secrets/secrets.yaml` and commit.
 
 ## Install
 
@@ -51,6 +39,16 @@ On the laptop, with that path:
 nixos-install --no-root-passwd --system /nix/store/...-nixos-system-Koya-...
 nixos-enter -c 'passwd komi'   # the login screen needs it
 ```
+
+Still in the installer, bring the SSH keys over. On Niko:
+
+```sh
+ssh root@LAPTOP mkdir -p /mnt/home/komi/.ssh
+scp -p ~/.ssh/* root@LAPTOP:/mnt/home/komi/.ssh/
+ssh root@LAPTOP "nixos-enter -c 'chown -R komi:users /home/komi/.ssh; chmod 700 /home/komi/.ssh'"
+```
+
+Reboot.
 
 Then copy `/var/lib/shluz` (the proxy; as root) and clone `~/yanzi`,
 `~/Projs/kov` and `~/Projs/kilex` to the same paths. Without `~/yanzi` Hyprland
